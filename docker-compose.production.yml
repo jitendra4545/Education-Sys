@@ -1,0 +1,74 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - eduflow_mongo_prod:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build: ./server
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      MONGODB_URI: mongodb://mongo:27017/eduflow
+      REDIS_URL: redis://redis:6379
+      CACHE_NAMESPACE: eduflow
+      SCHOOL_STATE_CACHE_TTL_SECONDS: 30
+      ADMIN_STATE_CACHE_TTL_SECONDS: 15
+      CALENDAR_CACHE_TTL_SECONDS: 60
+      SCHOOL_ACCESS_CACHE_TTL_SECONDS: 10
+      MONGO_MAX_POOL_SIZE: 50
+      MONGO_MIN_POOL_SIZE: 5
+      API_RATE_LIMIT_PER_MINUTE: 600
+      WRITE_RATE_LIMIT_PER_MINUTE: 180
+      LOGIN_IP_LIMIT_15_MIN: 80
+      LOGIN_ACCOUNT_LIMIT_15_MIN: 12
+      UPLOAD_RATE_LIMIT_15_MIN: 120
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: 12h
+      CLIENT_ORIGIN: ${PUBLIC_ORIGIN}
+      ADMIN_NAME: ${ADMIN_NAME:-System Administrator}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-administrator@eduflow.app}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-EduFlow@2026!}
+      ALLOW_PASSWORD_RESET: "false"
+      ALLOW_SAMPLE_SEED: "false"
+    expose:
+      - "5000"
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: /api
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
+volumes:
+  eduflow_mongo_prod:

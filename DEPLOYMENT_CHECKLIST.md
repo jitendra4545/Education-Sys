@@ -1,0 +1,29 @@
+# EduFlow deployment checklist
+
+1. Configure production environment variables. Never deploy the example JWT secret or bootstrap password unchanged.
+2. Use HTTPS for the public domain.
+3. Use a managed MongoDB deployment with backups, restricted network access and monitoring.
+4. Configure a managed Redis service (`REDIS_URL`) for shared cache/rate limiting when running production traffic or more than one API process.
+5. Run `npm install` in `frontend/` and `server/`, then run the frontend production build before release.
+6. Change the bootstrap Administrator password immediately after the first production login.
+7. Configure Cloudinary for school logos, principal signatures and student documents. MongoDB stores Cloudinary URLs/public IDs rather than the uploaded binary files.
+8. Upload a school logo and principal signature and verify one receipt and one report-card PDF before onboarding a school.
+9. For an existing database upgraded from an older EduFlow build, run `npm run migrate:workspaces` before a high-traffic launch. Lazy migration also exists, but proactive migration is easier to observe.
+10. Verify `/api/health/ready` returns HTTP 200 and, as Administrator, review `/api/system/stats` for MongoDB/Redis/cache status.
+11. Run the included `load-test/k6-smoke.js` against a staging deployment with realistic school data before promising a capacity/SLA.
+12. Review rate-limit and cache TTL environment values for your actual hosting plan.
+13. Verify Administrator global calendar, School Admin school calendar and Teacher read-only calendar permissions.
+14. Verify logo, principal-signature and student-document upload/delete flows.
+15. Review the Privacy Policy/Service Terms for your jurisdiction before accepting real school/student data.
+
+## Cloudinary secrets
+
+- [ ] `CLOUDINARY_CLOUD_NAME`
+- [ ] `CLOUDINARY_API_KEY`
+- [ ] `CLOUDINARY_API_SECRET`
+
+Keep all three backend-side. Never expose the API secret through Vite/browser environment variables.
+
+## Redis defaults in Docker
+
+The bundled production Compose file runs Redis as an ephemeral cache with a 256 MB memory limit and `allkeys-lru` eviction. Cache loss is safe because MongoDB is the source of truth.

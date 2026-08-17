@@ -1,0 +1,360 @@
+export type Role = 'Administrator' | 'School Admin' | 'Teacher'
+export type Section = 'Overview' | 'Schools' | 'Students' | 'Teachers' | 'Attendance' | 'Calendar' | 'Fees' | 'Analytics' | 'Academics' | 'Reports' | 'History' | 'Audit'
+export type FeePlan = 'Monthly' | 'Half-Yearly' | 'Yearly'
+export type AttendanceStatus = 'Present' | 'Absent' | 'Late' | 'Leave'
+
+export type SubscriptionCycle = 'Monthly' | 'Yearly' | 'Custom'
+export type SubscriptionPayment = {
+  id: string
+  type: 'Onboarding' | 'Subscription'
+  amount: number
+  paidAt: string
+  method: string
+  reference: string
+  accessFrom?: string
+  accessUntil?: string
+  notes?: string
+  recordedBy: string
+}
+
+export type School = {
+  id: string
+  name: string
+  code: string
+  city: string
+  address: string
+  phone: string
+  email: string
+  logo?: string
+  logoPublicId?: string
+  principalName?: string
+  principalSignature?: string
+  principalSignaturePublicId?: string
+  adminName: string
+  adminEmail: string
+  adminPassword: string
+  activeAcademicYear: string
+  academicStartMonth: number
+  receiptPrefix: string
+  active: boolean
+  onboardingFee: number
+  onboardingPaid: boolean
+  onboardingPaidAt?: string
+  onboardingFreeDays: number
+  subscriptionCycle: SubscriptionCycle
+  subscriptionFee: number
+  customTenureDays: number
+  accessStartsAt?: string
+  accessEndsAt?: string
+  subscriptionPayments: SubscriptionPayment[]
+  privacyAcceptedAt?: string
+  privacyVersion?: string
+  studentCount?: number
+  teacherCount?: number
+}
+
+export type StudentDocument = { id: string; name: string; type: string; url?: string; publicId?: string; resourceType?: 'image' | 'raw'; dataUrl?: string; uploadedAt: number }
+export type AcademicRecord = { academicYear: string; className: string; section: string; status: 'Active' | 'Promoted' | 'Completed'; date: string }
+export type Student = {
+  id: string
+  admissionNo: string
+  name: string
+  dob: string
+  gender: string
+  className: string
+  section: string
+  roll: string
+  admissionDate: string
+  parentName: string
+  parentPhone: string
+  parentEmail: string
+  address: string
+  feePlan: FeePlan
+  annualFee: number
+  feeStartMonth: number
+  installmentMode?: 'Auto' | 'Custom'
+  customInstallmentAmount?: number
+  status: 'Active' | 'Archived'
+  documents: StudentDocument[]
+  academicHistory: AcademicRecord[]
+}
+
+export type Teacher = {
+  id: string
+  employeeId: string
+  name: string
+  email: string
+  password: string
+  phone: string
+  joiningDate: string
+  subjects: string[]
+  assignedClasses: string[]
+  salary: number
+  status: 'Active' | 'Inactive'
+}
+
+export type AttendanceSession = {
+  id: string
+  academicYear: string
+  date: string
+  className: string
+  section: string
+  records: Record<string, AttendanceStatus>
+  teacherId?: string
+  teacherName: string
+  role: Role
+  createdAt: number
+  updatedAt: number
+  synced: boolean
+}
+
+export type Payment = {
+  id: string
+  receiptNo: string
+  studentId: string
+  installmentKey: string
+  installmentLabel: string
+  amount: number
+  date: string
+  method: string
+  reference: string
+  recordedBy: string
+  createdAt: number
+}
+
+export type Exam = {
+  id: string
+  name: string
+  frequency: 'Monthly' | 'Quarterly' | 'Half-Yearly' | 'Annual' | 'Custom'
+  period: string
+  academicYear: string
+  weightage: number
+  startDate?: string
+  endDate?: string
+  status: 'Draft' | 'Published'
+}
+
+export type MarkRecord = {
+  id: string
+  studentId: string
+  examId: string
+  academicYear: string
+  scores: Record<string, { obtained: number; maximum: number }>
+  teacherId?: string
+  teacherName: string
+  updatedAt: number
+}
+
+export type SalaryPayment = {
+  id: string
+  teacherId: string
+  month: string
+  amount: number
+  date: string
+  method: string
+  reference: string
+  recordedBy: string
+}
+
+export type AuditEvent = { id: string; user: string; role: Role; action: string; entity: string; entityId?: string; time: number }
+export type NotificationItem = { id: string; title: string; detail: string; section: Section; read: boolean; createdAt: number }
+export type SyncItem = { id: string; type: string; detail: string; status: 'Waiting' | 'Syncing' | 'Synced' | 'Failed'; createdAt: number }
+export type CalendarEvent = { id: string; schoolId?: string; title: string; description: string; type: 'Holiday' | 'Event' | 'Exam' | 'Meeting' | 'Reminder'; startDate: string; endDate: string; allDay: boolean; visibility: 'All' | 'School'; createdBy: string; createdByRole: Role }
+
+export type SchoolData = {
+  students: Student[]
+  teachers: Teacher[]
+  attendance: AttendanceSession[]
+  payments: Payment[]
+  exams: Exam[]
+  subjects: Record<string, string[]>
+  marks: MarkRecord[]
+  salaries: SalaryPayment[]
+  audit: AuditEvent[]
+  notifications: NotificationItem[]
+  syncQueue: SyncItem[]
+}
+
+export type EduFlowDB = {
+  administrator: { email: string; name: string }
+  schools: School[]
+  data: Record<string, SchoolData>
+}
+
+export type Session = { role: Role; name: string; email: string; schoolId?: string; teacherId?: string; schoolAccessEndsAt?: string }
+
+export type FeeInstallment = { key: string; label: string; amount: number; dueDate: string }
+
+export const DB_KEY = 'eduflow-production-db-v2'
+export const SESSION_KEY = 'eduflow-production-session-v2'
+
+export function uid(prefix: string) {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+}
+
+export function classKey(student: Pick<Student, 'className' | 'section'>) {
+  return `${student.className}-${student.section}`
+}
+
+export function money(value: number) {
+  return `₹${Math.round(Number(value || 0)).toLocaleString('en-IN')}`
+}
+
+export function academicStartYear(academicYear: string) {
+  const first = Number(String(academicYear).split('-')[0])
+  return Number.isFinite(first) ? first : new Date().getFullYear()
+}
+
+export function feeInstallments(student: Student, school: School): FeeInstallment[] {
+  const total = Math.max(0, Number(student.annualFee || 0))
+  const startMonth = Number(student.feeStartMonth || school.academicStartMonth || 4)
+  const startYear = academicStartYear(school.activeAcademicYear)
+  const mode = student.installmentMode ?? 'Auto'
+  const custom = Math.max(0, Number(student.customInstallmentAmount || 0))
+  if (student.feePlan === 'Yearly') {
+    return [{ key: `${school.activeAcademicYear}-YEAR`, label: `Annual Fee ${school.activeAcademicYear}`, amount: total, dueDate: `${startYear}-${String(startMonth).padStart(2, '0')}-10` }]
+  }
+  if (student.feePlan === 'Half-Yearly') {
+    const secondRaw = startMonth + 6
+    const secondMonth = secondRaw > 12 ? secondRaw - 12 : secondRaw
+    const secondYear = secondRaw > 12 ? startYear + 1 : startYear
+    const first = mode === 'Custom' && custom > 0 ? Math.min(custom, total) : total / 2
+    const second = Math.max(0, total - first)
+    return [
+      { key: `${school.activeAcademicYear}-H1`, label: `First Half ${school.activeAcademicYear}`, amount: first, dueDate: `${startYear}-${String(startMonth).padStart(2, '0')}-10` },
+      { key: `${school.activeAcademicYear}-H2`, label: `Second Half ${school.activeAcademicYear}`, amount: second, dueDate: `${secondYear}-${String(secondMonth).padStart(2, '0')}-10` },
+    ]
+  }
+  const count = 12
+  const base = mode === 'Custom' && custom > 0 ? custom : total / count
+  const items: FeeInstallment[] = []
+  let allocated = 0
+  for (let i = 0; i < count; i += 1) {
+    const raw = startMonth + i
+    const month = ((raw - 1) % 12) + 1
+    const year = startYear + Math.floor((raw - 1) / 12)
+    const date = new Date(year, month - 1, 1)
+    const amount = i === count - 1 ? Math.max(0, total - allocated) : Math.min(base, Math.max(0, total - allocated))
+    allocated += amount
+    items.push({
+      key: `${year}-${String(month).padStart(2, '0')}`,
+      label: `${date.toLocaleString('en-IN', { month: 'long' })} ${year}`,
+      amount,
+      dueDate: `${year}-${String(month).padStart(2, '0')}-10`,
+    })
+  }
+  return items
+}
+
+export function installmentPaid(data: SchoolData, studentId: string, key: string) {
+  return data.payments.filter((payment) => payment.studentId === studentId && payment.installmentKey === key).reduce((sum, payment) => sum + Number(payment.amount), 0)
+}
+
+export function installmentStatus(data: SchoolData, student: Student, installment: FeeInstallment, now = new Date()) {
+  const paid = installmentPaid(data, student.id, installment.key)
+  if (paid >= installment.amount - 0.01) return { status: 'Paid' as const, paid }
+  if (paid > 0) return { status: 'Partial' as const, paid }
+  const due = new Date(`${installment.dueDate}T23:59:59`)
+  if (due.getTime() < now.getTime()) return { status: 'Overdue' as const, paid }
+  const days = (due.getTime() - now.getTime()) / 86400000
+  if (days <= 31) return { status: 'Pending' as const, paid }
+  return { status: 'Upcoming' as const, paid }
+}
+
+
+export function schoolAccessStatus(school: School, now = new Date()) {
+  if (!school.active) return { status: 'Suspended' as const, allowed: false, label: 'Suspended' }
+  if (!school.onboardingPaid) return { status: 'Pending Onboarding' as const, allowed: false, label: 'Onboarding payment pending' }
+  if (!school.accessEndsAt) return { status: 'Expired' as const, allowed: false, label: 'Access period not configured' }
+  const end = new Date(`${school.accessEndsAt}T23:59:59`)
+  if (Number.isNaN(end.getTime()) || end.getTime() < now.getTime()) return { status: 'Expired' as const, allowed: false, label: 'Subscription expired' }
+  const start = school.accessStartsAt ? new Date(`${school.accessStartsAt}T00:00:00`) : null
+  if (start && !Number.isNaN(start.getTime()) && start.getTime() > now.getTime()) return { status: 'Scheduled' as const, allowed: false, label: 'Access starts later' }
+  return { status: 'Active' as const, allowed: true, label: 'Active' }
+}
+
+export function defaultSubscriptionEnd(fromDate: string, cycle: SubscriptionCycle, customDays = 30) {
+  const start = new Date(`${fromDate}T12:00:00`)
+  let boundary: Date
+  if (cycle === 'Monthly') {
+    const targetMonth = start.getMonth() + 1
+    const targetYear = start.getFullYear() + Math.floor(targetMonth / 12)
+    const normalizedMonth = ((targetMonth % 12) + 12) % 12
+    const lastDay = new Date(targetYear, normalizedMonth + 1, 0, 12).getDate()
+    boundary = new Date(targetYear, normalizedMonth, Math.min(start.getDate(), lastDay), 12)
+  } else if (cycle === 'Yearly') {
+    boundary = new Date(start)
+    boundary.setFullYear(start.getFullYear() + 1)
+  } else {
+    boundary = new Date(start)
+    boundary.setDate(boundary.getDate() + Math.max(1, customDays || 1))
+  }
+  boundary.setDate(boundary.getDate() - 1)
+  return boundary.toISOString().slice(0, 10)
+}
+
+export function seedDb(): EduFlowDB {
+  return {
+    administrator: { email: 'administrator@eduflow.app', name: 'System Administrator' },
+    schools: [],
+    data: {},
+  }
+}
+
+export function emptySchoolData(): SchoolData {
+  return { students: [], teachers: [], attendance: [], payments: [], exams: [], subjects: {}, marks: [], salaries: [], audit: [], notifications: [], syncQueue: [] }
+}
+
+export function normalizeDb(input: EduFlowDB): EduFlowDB {
+  return {
+    administrator: input?.administrator || { email: 'administrator@eduflow.app', name: 'System Administrator' },
+    schools: (input?.schools || []).map((school) => ({
+      ...school,
+      onboardingFee: Number(school.onboardingFee || 0),
+      onboardingPaid: Boolean(school.onboardingPaid),
+      onboardingFreeDays: Number(school.onboardingFreeDays || 0),
+      subscriptionCycle: school.subscriptionCycle || 'Yearly',
+      subscriptionFee: Number(school.subscriptionFee || 0),
+      customTenureDays: Number(school.customTenureDays || 30),
+      subscriptionPayments: school.subscriptionPayments || [],
+    })),
+    data: input?.data || {},
+  }
+}
+
+export function loadDb(): EduFlowDB {
+  if (typeof window === 'undefined') return seedDb()
+  try {
+    const stored = window.localStorage.getItem(DB_KEY)
+    return stored ? normalizeDb(JSON.parse(stored) as EduFlowDB) : seedDb()
+  } catch {
+    return seedDb()
+  }
+}
+
+export function redactSecrets(db: EduFlowDB): EduFlowDB {
+  const safe = structuredClone(db)
+  safe.schools.forEach((school) => { school.adminPassword = '' })
+  Object.values(safe.data).forEach((data) => data.teachers.forEach((teacher) => { teacher.password = '' }))
+  return safe
+}
+
+export function saveDb(db: EduFlowDB) {
+  if (typeof window !== 'undefined') window.localStorage.setItem(DB_KEY, JSON.stringify(redactSecrets(db)))
+}
+
+export function loadSession(): Session | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const stored = window.localStorage.getItem(SESSION_KEY)
+    return stored ? JSON.parse(stored) as Session : null
+  } catch {
+    return null
+  }
+}
+
+export function saveSession(session: Session | null) {
+  if (typeof window === 'undefined') return
+  if (session) window.localStorage.setItem(SESSION_KEY, JSON.stringify(session))
+  else window.localStorage.removeItem(SESSION_KEY)
+}

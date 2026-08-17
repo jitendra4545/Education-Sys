@@ -1,0 +1,13 @@
+{
+  "name": "EduFlow School OS",
+  "short_name": "EduFlow",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f8fd",
+  "theme_color": "#5b5bd6",
+  "description": "Paperless school operations for administrators and teachers.",
+  "icons": [
+    { "src": "/apple-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/placeholder-logo.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

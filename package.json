@@ -1,0 +1,17 @@
+{
+  "name": "eduflow-fullstack",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install --prefix frontend && npm install --prefix server",
+    "dev": "concurrently -n API,WEB -c blue,green \"npm run dev --prefix server\" \"npm run dev --prefix frontend\"",
+    "build": "npm run build --prefix frontend",
+    "seed:admin": "npm run seed:admin --prefix server",
+    "seed:sample": "npm run seed:sample --prefix server",
+    "start:api": "npm run start --prefix server",
+    "migrate:workspaces": "npm run migrate:workspaces --prefix server"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
