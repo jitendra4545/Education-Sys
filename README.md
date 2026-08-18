@@ -359,3 +359,44 @@ npm run migrate:workspaces
 ```
 
 See `SCALING.md` for cache TTLs, rate-limit environment variables, the k6 smoke test, and scaling notes for a 100-school / ~50,000-student target.
+
+## EduPro login & manual renewal experience
+
+The public sign-in page now doubles as a lightweight EduPro product landing page with service highlights and subtle motion.
+
+School Admin and Teacher accounts whose school is pending onboarding, expired, scheduled, or suspended can authenticate successfully, but the application shows a blocking service-access modal. Operational school APIs remain protected by `requireActiveSchool`, so authentication does not bypass subscription enforcement.
+
+The access modal shows the school, previous access end date, configured renewal amount/cycle, and the manual EduPro Team support number. After the Administrator updates the school's access dates, the user can select **Check access again** without entering credentials again.
+
+Configure the support number with:
+
+```env
+# backend
+SUPPORT_PHONE=+91 90000 00000
+
+# frontend
+VITE_SUPPORT_PHONE=+91 90000 00000
+```
+
+Replace the demo number before public deployment.
+
+## Subscription plans and student caps
+EduPro supports Starter (200 students), Growth (500), Pro (1,000), and Custom plans. The Administrator selects the plan when registering or editing a school and can change it later from Schools → Billing & Access.
+
+Billing cycles supported: Monthly, Quarterly, Half-Yearly, Yearly, and Custom tenure. Example prices are prefilled for convenience but remain fully editable per school; there is no hard-coded requirement to charge those amounts.
+
+The student cap is enforced server-side as well as in the School Admin UI. Adding a student or importing an Excel/CSV file that would exceed the active-student cap is rejected. Archived students do not count against the active cap. A plan cannot be downgraded below a school's current active-student usage.
+
+## Existing logins after deploying a new build
+
+A new EduPro code build does **not** intentionally reset School Admin or Teacher passwords. User password hashes live in MongoDB's `users` collection and are preserved when school/teacher records are edited with the password field left blank.
+
+If an account that worked before suddenly reports invalid credentials after a deployment, verify these deployment settings first:
+
+1. The new backend uses the **same `MONGODB_URI` and database name** as the previous backend. Pointing a new deployment at another Atlas database creates a different user store.
+2. The frontend `VITE_API_URL` points to the intended live backend, not `localhost` or an old backend deployment.
+3. The account email has not been changed. EduPro normalizes login emails to lowercase and trims spaces.
+4. The account is still active. Inactive accounts now show a distinct `Account inactive` message instead of looking like a bad password.
+5. Do not run sample seed commands against production. Seed scripts are for explicit local/demo setup only.
+
+Administrator bootstrap startup also preserves the existing Administrator password unless a deliberate password-reset command/path is used.

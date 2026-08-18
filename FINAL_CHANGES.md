@@ -83,3 +83,64 @@ Analytics are derived from existing attendance, marks, exams, students and payme
 - Added HPP protection, structured Pino request logging, request IDs, strong ETags, liveness/readiness probes, graceful shutdown, and an Administrator-only `/api/system/stats` operations endpoint.
 - Included Redis in both Docker Compose files as an ephemeral LRU cache; MongoDB remains the source of truth.
 - Added `SCALING.md` and a configurable k6 smoke/load-test script.
+
+
+## EduPro login and subscription UX final pass
+- Expired/pending/suspended school users now authenticate successfully, then see a blocking EduPro Team renewal/contact modal.
+- Operational school APIs remain server-protected until Administrator restores access.
+- Added manual support contact (`SUPPORT_PHONE` / `VITE_SUPPORT_PHONE`, demo default +91 90000 00000).
+- Added `Check access again` so renewed schools can restore access without entering credentials again.
+- Invalid password/login failures now display a dedicated popup instead of disappearing into a toast.
+- Rebuilt the public login page into an EduPro product landing/sign-in experience with service highlights and subtle motion.
+- Existing school-management modules and workflows were otherwise left unchanged.
+
+## Subscription plans, student caps, and billing cycles
+- Added Administrator-controlled subscription plans: Starter, Growth, Pro, and Custom.
+- Default editable example pricing is included only as a starting point:
+  - Starter: 200 students — Monthly ₹1,999 / Quarterly ₹5,499 / Half-Yearly ₹9,999 / Yearly ₹17,999.
+  - Growth: 500 students — Monthly ₹3,999 / Quarterly ₹10,999 / Half-Yearly ₹19,999 / Yearly ₹35,999.
+  - Pro: 1,000 students — Monthly ₹6,999 / Quarterly ₹18,999 / Half-Yearly ₹34,999 / Yearly ₹64,999.
+  - Custom: Administrator chooses both the student cap and pricing.
+- Subscription fee remains manually editable by Administrator, so these prices can be changed per school without code changes.
+- Added Monthly, Quarterly, Half-Yearly, Yearly, and Custom subscription tenure calculations.
+- Student caps are enforced in both the UI and backend. School Admin cannot add or bulk-import active students past the assigned plan limit.
+- Administrator cannot downgrade a school below its current active-student usage.
+- Student register now shows current plan usage (for example 184 / 200).
+- Administrator school/billing screens show plan name, student cap, billing cycle, configured price, and current usage.
+- Existing pre-plan school records fall back to Growth / 500 students for backward compatibility until Administrator explicitly changes their plan.
+
+## Final UI polish pass
+
+- Kept all existing EduPro functionality and business logic unchanged.
+- Made the public/home/login experience explicitly viewport-scrollable on desktop and mobile.
+- Added subtle, accessibility-aware transitions for pages, panels, cards, buttons, tables, charts, navigation and dialogs.
+- Improved focus states for form controls.
+- Made all dialogs viewport-safe with their own scrolling for long content.
+- Student profile/history dialogs now render through a React portal directly into `document.body`, so opening a student near the bottom of a long list displays the dialog in the current viewport instead of being tied to the list's DOM/scroll position.
+- Added `prefers-reduced-motion` handling so motion can be disabled automatically for users who request it.
+
+## Final viewport popup + login responsiveness pass
+
+- Applied viewport-fixed behavior to every existing `.backdrop` dialog, including student profiles, fee payment, receipts, teacher forms, attendance/history, marks, reports, calendar, billing, settings, search, notifications, import, privacy, login errors and subscription access dialogs.
+- Removed transform-based entrance animations from parent page/surface containers because transformed ancestors can cause fixed dialogs to anchor to long scrolled content instead of the current viewport. The visual fade animation remains.
+- Long dialogs now scroll internally and keep their header/close control and footer actions reachable.
+- Mobile dialogs use the available dynamic viewport height and touch scrolling.
+- Login/public homepage now uses natural page height and responsive single-column layout on tablet/mobile, with responsive service cards, typography, proof items and form sizing.
+- No data, permissions, APIs, subscription logic, fees, attendance, academics or other business functionality was changed.
+
+## Final responsive login + credential continuity pass
+- Replaced the large marketing-heavy login with a compact two-column sign-in page.
+- On tablet/mobile the sign-in form is rendered first and the supporting product copy follows below it.
+- Removed the pre-filled Administrator email so School Admin/Teacher users do not accidentally submit the wrong account.
+- Login email is trimmed and normalized before submission.
+- Added clearer inactive-account vs invalid-credential responses.
+- Existing MongoDB password hashes remain unchanged across code deployments; README now documents how to keep the same database/API environment when deploying a new build.
+
+## Global API request-state UX
+- Every request routed through `frontend/src/lib/api.ts` now reports its lifecycle globally.
+- GET/read calls show a compact loading status without blocking navigation.
+- POST/PUT/PATCH/DELETE/upload calls show a loading status and temporarily guard the viewport against duplicate submissions.
+- Mutation completions show a short success confirmation; failures show the returned API/network error.
+- Requests have a 30-second frontend timeout by default (`VITE_API_TIMEOUT_MS`) so a stalled network cannot leave the UI loading forever.
+- Uploads use the same lifecycle handling as JSON API calls.
+- Existing feature-specific toasts and business logic are unchanged.

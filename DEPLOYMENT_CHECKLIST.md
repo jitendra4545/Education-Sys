@@ -27,3 +27,16 @@ Keep all three backend-side. Never expose the API secret through Vite/browser en
 ## Redis defaults in Docker
 
 The bundled production Compose file runs Redis as an ephemeral cache with a 256 MB memory limit and `allkeys-lru` eviction. Cache loss is safe because MongoDB is the source of truth.
+
+## Login / subscription UX
+- [ ] Replace demo `SUPPORT_PHONE` and `VITE_SUPPORT_PHONE` with the real EduPro support number.
+- [ ] Test invalid email/password and confirm the login error popup appears.
+- [ ] Test an expired School Admin and Teacher account: credentials should authenticate, then the blocking EduPro renewal/contact modal should appear.
+- [ ] Confirm expired users cannot load `/api/state`, calendar operations, or uploads until access is renewed.
+- [ ] Renew the school from Administrator billing, then use **Check access again** and confirm the workspace unlocks.
+
+### Subscription-plan rollout
+- Review the example Starter/Growth/Pro prices before public launch; they are placeholders and can be changed per school by Administrator.
+- Existing schools created before plan caps default to Growth / 500 students until you explicitly assign another plan.
+- Verify each existing school's current active student count before downgrading its cap.
+- Test add-student and Excel/CSV import at the cap boundary before production rollout.

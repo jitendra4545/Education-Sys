@@ -23,24 +23,28 @@ const initialState: EduFlowState = {
 export const bootstrapApp = createAsyncThunk('eduflow/bootstrap', async (_, { rejectWithValue }) => {
   const localDb = loadDb()
   const localSession = loadSession()
-  if (localSession?.role !== 'Administrator' && localSession?.schoolAccessEndsAt) {
-    const localEnd = new Date(`${localSession.schoolAccessEndsAt}T23:59:59`)
-    if (!Number.isNaN(localEnd.getTime()) && localEnd.getTime() < Date.now()) {
-      saveSession(null)
-      setToken(null)
-      return { db: localDb, session: null, apiConnected: false }
-    }
-  }
   try {
     if (!localSession) return { db: localDb, session: null, apiConnected: false }
+    // A restricted school remains authenticated so the renewal/contact screen can be shown.
+    // Operational APIs remain protected by requireActiveSchool on the backend.
+    if (localSession.schoolAccessRestricted) {
+      return { db: localDb, session: localSession, apiConnected: true }
+    }
     const { db } = await api.loadState()
     saveDb(db)
     return { db, session: localSession, apiConnected: true }
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 402) {
-      saveSession(null)
-      setToken(null)
-      return rejectWithValue({ db: localDb, session: null, message: error.message })
+      const details = error.details
+      const restrictedSession = localSession ? {
+        ...localSession,
+        schoolAccessRestricted: true,
+        schoolAccessCode: details.code,
+        schoolAccessMessage: details.message,
+        schoolSupportPhone: details.supportPhone,
+      } : null
+      if (restrictedSession) saveSession(restrictedSession)
+      return { db: localDb, session: restrictedSession, apiConnected: true }
     }
     return rejectWithValue({ db: localDb, session: localSession, message: error instanceof Error ? error.message : 'Offline mode' })
   }
@@ -94,7 +98,16 @@ const slice = createSlice({
       .addCase(loginUser.fulfilled, (state, action) => { state.busy = false; state.session = action.payload.session; state.db = action.payload.db; state.apiConnected = true })
       .addCase(loginUser.rejected, (state, action) => { state.busy = false; const payload = action.payload as ApiFailure | undefined; state.error = payload?.message || 'Login failed' })
       .addCase(persistDb.fulfilled, (state, action) => { state.db = action.payload.db; state.apiConnected = true })
-      .addCase(persistDb.rejected, (state, action) => { state.apiConnected = false; const payload = action.payload as ApiFailure | string | undefined; const failure = typeof payload === 'string' ? undefined : payload; state.error = typeof payload === 'string' ? payload : (failure?.message || 'Saved locally'); if (failure?.code && ['ONBOARDING_PAYMENT_REQUIRED', 'SUBSCRIPTION_REQUIRED', 'SUBSCRIPTION_EXPIRED', 'ACCESS_NOT_STARTED', 'SCHOOL_SUSPENDED'].includes(failure.code)) { state.session = null; saveSession(null); setToken(null) } })
+      .addCase(persistDb.rejected, (state, action) => {
+        state.apiConnected = false
+        const payload = action.payload as ApiFailure | string | undefined
+        const failure = typeof payload === 'string' ? undefined : payload
+        state.error = typeof payload === 'string' ? payload : (failure?.message || 'Saved locally')
+        if (failure?.code && state.session && ['ONBOARDING_PAYMENT_REQUIRED', 'SUBSCRIPTION_REQUIRED', 'SUBSCRIPTION_EXPIRED', 'ACCESS_NOT_STARTED', 'SCHOOL_SUSPENDED'].includes(failure.code)) {
+          state.session = { ...state.session, schoolAccessRestricted: true, schoolAccessCode: failure.code, schoolAccessMessage: failure.message, schoolSupportPhone: failure.supportPhone }
+          saveSession(state.session)
+        }
+      })
   },
 })
 

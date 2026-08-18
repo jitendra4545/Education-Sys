@@ -3,7 +3,8 @@ export type Section = 'Overview' | 'Schools' | 'Students' | 'Teachers' | 'Attend
 export type FeePlan = 'Monthly' | 'Half-Yearly' | 'Yearly'
 export type AttendanceStatus = 'Present' | 'Absent' | 'Late' | 'Leave'
 
-export type SubscriptionCycle = 'Monthly' | 'Yearly' | 'Custom'
+export type SubscriptionCycle = 'Monthly' | 'Quarterly' | 'Half-Yearly' | 'Yearly' | 'Custom'
+export type SubscriptionPlan = 'Starter' | 'Growth' | 'Pro' | 'Custom'
 export type SubscriptionPayment = {
   id: string
   type: 'Onboarding' | 'Subscription'
@@ -41,6 +42,8 @@ export type School = {
   onboardingPaid: boolean
   onboardingPaidAt?: string
   onboardingFreeDays: number
+  subscriptionPlan: SubscriptionPlan
+  studentLimit: number
   subscriptionCycle: SubscriptionCycle
   subscriptionFee: number
   customTenureDays: number
@@ -181,7 +184,7 @@ export type EduFlowDB = {
   data: Record<string, SchoolData>
 }
 
-export type Session = { role: Role; name: string; email: string; schoolId?: string; teacherId?: string; schoolAccessEndsAt?: string }
+export type Session = { role: Role; name: string; email: string; schoolId?: string; teacherId?: string; schoolAccessEndsAt?: string; schoolAccessRestricted?: boolean; schoolAccessCode?: string; schoolAccessMessage?: string; schoolSupportPhone?: string }
 
 export type FeeInstallment = { key: string; label: string; amount: number; dueDate: string }
 
@@ -276,8 +279,9 @@ export function schoolAccessStatus(school: School, now = new Date()) {
 export function defaultSubscriptionEnd(fromDate: string, cycle: SubscriptionCycle, customDays = 30) {
   const start = new Date(`${fromDate}T12:00:00`)
   let boundary: Date
-  if (cycle === 'Monthly') {
-    const targetMonth = start.getMonth() + 1
+  if (cycle === 'Monthly' || cycle === 'Quarterly' || cycle === 'Half-Yearly') {
+    const monthsToAdd = cycle === 'Monthly' ? 1 : cycle === 'Quarterly' ? 3 : 6
+    const targetMonth = start.getMonth() + monthsToAdd
     const targetYear = start.getFullYear() + Math.floor(targetMonth / 12)
     const normalizedMonth = ((targetMonth % 12) + 12) % 12
     const lastDay = new Date(targetYear, normalizedMonth + 1, 0, 12).getDate()
@@ -313,6 +317,8 @@ export function normalizeDb(input: EduFlowDB): EduFlowDB {
       onboardingFee: Number(school.onboardingFee || 0),
       onboardingPaid: Boolean(school.onboardingPaid),
       onboardingFreeDays: Number(school.onboardingFreeDays || 0),
+      subscriptionPlan: school.subscriptionPlan || 'Growth',
+      studentLimit: Number(school.studentLimit || 500),
       subscriptionCycle: school.subscriptionCycle || 'Yearly',
       subscriptionFee: Number(school.subscriptionFee || 0),
       customTenureDays: Number(school.customTenureDays || 30),
