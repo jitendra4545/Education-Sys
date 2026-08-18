@@ -3,19 +3,19 @@ import { cacheDelete, cacheRemember } from './cache-service.js'
 
 export function accessStateForSchool(school, now = new Date()) {
   if (!school) return { allowed: false, code: 'SCHOOL_NOT_FOUND', message: 'School account was not found.' }
-  if (!school.active) return { allowed: false, code: 'SCHOOL_SUSPENDED', message: 'This school account has been suspended. Please contact the EduFlow Administrator.' }
+  if (!school.active) return { allowed: false, code: 'SCHOOL_SUSPENDED', message: 'This school account has been suspended. Please contact the EduPro Team.' }
   if (!school.onboardingPaid) {
     return {
       allowed: false,
       code: 'ONBOARDING_PAYMENT_REQUIRED',
-      message: 'Onboarding payment is pending. Please complete the onboarding payment to activate EduFlow.',
+      message: 'Onboarding payment is pending. Please contact the EduPro Team to complete onboarding and activate service.',
     }
   }
   if (!school.accessEndsAt) {
     return {
       allowed: false,
       code: 'SUBSCRIPTION_REQUIRED',
-      message: 'No active subscription period is configured. Please contact the EduFlow Administrator to activate service.',
+      message: 'No active subscription period is configured. Please contact the EduPro Team to activate service.',
     }
   }
   const start = school.accessStartsAt ? new Date(`${school.accessStartsAt}T00:00:00`) : null
@@ -27,7 +27,7 @@ export function accessStateForSchool(school, now = new Date()) {
     return {
       allowed: false,
       code: 'SUBSCRIPTION_EXPIRED',
-      message: `Your EduFlow subscription expired on ${school.accessEndsAt}. Please make the renewal payment to continue service.`,
+      message: `Your EduFlow subscription expired on ${school.accessEndsAt}. Please contact the EduPro Team to renew service.`,
     }
   }
   return { allowed: true, code: 'ACTIVE', message: 'School access is active.' }
@@ -54,7 +54,10 @@ export function subscriptionBlockedPayload(school, access) {
     accessEndsAt: school?.accessEndsAt || null,
     onboardingFee: Number(school?.onboardingFee || 0),
     onboardingPaid: Boolean(school?.onboardingPaid),
+    subscriptionPlan: school?.subscriptionPlan || 'Growth',
+    studentLimit: Number(school?.studentLimit || 500),
     subscriptionFee: Number(school?.subscriptionFee || 0),
     subscriptionCycle: school?.subscriptionCycle || 'Yearly',
+    supportPhone: process.env.SUPPORT_PHONE || '+91 90000 00000',
   }
 }

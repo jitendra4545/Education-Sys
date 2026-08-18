@@ -38,6 +38,8 @@ function schoolToApp(doc, counts = {}) {
     onboardingPaid: Boolean(doc.onboardingPaid),
     onboardingPaidAt: doc.onboardingPaidAt || undefined,
     onboardingFreeDays: Number(doc.onboardingFreeDays || 0),
+    subscriptionPlan: doc.subscriptionPlan || 'Growth',
+    studentLimit: Number(doc.studentLimit || 500),
     subscriptionCycle: doc.subscriptionCycle || 'Yearly',
     subscriptionFee: Number(doc.subscriptionFee || 0),
     customTenureDays: Number(doc.customTenureDays || 30),
@@ -74,9 +76,16 @@ function sanitizeTeacherView(source) {
   }
 }
 
-function validateWorkspaceData(data) {
+function validateWorkspaceData(data, studentLimit = Number.POSITIVE_INFINITY) {
   const students = Array.isArray(data?.students) ? data.students : []
   const teachers = Array.isArray(data?.teachers) ? data.teachers : []
+  const activeStudentCount = students.filter((student) => student.status !== 'Archived').length
+  if (Number.isFinite(studentLimit) && activeStudentCount > studentLimit) {
+    const error = new Error(`Student limit exceeded: this school plan supports up to ${studentLimit} active students`)
+    error.status = 403
+    error.code = 'STUDENT_LIMIT_EXCEEDED'
+    throw error
+  }
   const admissionNos = new Set()
   for (const student of students) {
     const key = String(student.admissionNo || '').trim().toLowerCase()
@@ -106,6 +115,15 @@ function stateCacheKey(user) {
 async function invalidateStateCaches(schoolId) {
   await cacheDelete('state:Administrator:platform')
   if (schoolId) await cacheDelete(`state:School Admin:${schoolId}`, `state:Teacher:${schoolId}`)
+}
+
+export function readRestrictedState(user, school) {
+  return {
+    administrator: { email: '', name: 'System Administrator' },
+    schools: school ? [schoolToApp(school)] : [],
+    // Expired/pending school sessions receive no operational school records.
+    data: school ? { [school.appId]: emptySchoolData() } : {},
+  }
 }
 
 export async function readState(user) {
@@ -208,7 +226,7 @@ const ADMIN_SCHOOL_COMPARE_FIELDS = [
   'name', 'code', 'city', 'address', 'phone', 'email', 'logo', 'logoPublicId', 'principalName',
   'principalSignature', 'principalSignaturePublicId', 'adminName', 'adminEmail', 'activeAcademicYear',
   'academicStartMonth', 'receiptPrefix', 'active', 'onboardingFee', 'onboardingPaid', 'onboardingPaidAt',
-  'onboardingFreeDays', 'subscriptionCycle', 'subscriptionFee', 'customTenureDays', 'accessStartsAt',
+  'onboardingFreeDays', 'subscriptionPlan', 'studentLimit', 'subscriptionCycle', 'subscriptionFee', 'customTenureDays', 'accessStartsAt',
   'accessEndsAt', 'privacyAcceptedAt', 'privacyVersion', 'subscriptionPayments',
 ]
 
@@ -254,6 +272,15 @@ export async function writeState(user, incoming) {
       }
       if (!administratorSchoolChanged(existing, appSchool)) continue
 
+      const configuredLimit = Math.max(1, Number(appSchool.studentLimit || 200))
+      const usage = (await schoolWorkspaceCounts([appSchool.id]))[appSchool.id]?.studentCount || 0
+      if (usage > configuredLimit) {
+        const error = new Error(`Student cap cannot be reduced below current usage (${usage} active students)`)
+        error.status = 409
+        error.code = 'STUDENT_LIMIT_BELOW_USAGE'
+        throw error
+      }
+
       const accountChanged = administratorAccountFieldsChanged(existing, appSchool)
       await upsertSchool(appSchool)
       await invalidateSchoolAccessCache(appSchool.id)
@@ -275,9 +302,9 @@ export async function writeState(user, incoming) {
   if (!submitted) throw new Error('School data missing from state')
 
   if (user.role === 'School Admin') {
-    validateWorkspaceData(submitted)
     const currentSchool = await School.findOne({ appId: schoolId }).lean()
     if (!currentSchool) throw new Error('School not found')
+    validateWorkspaceData(submitted, Number(currentSchool.studentLimit || 500))
     // Subscription, tenant activation, school code and School Admin identity are Administrator-owned fields.
     const safeSchoolUpdate = {
       ...schoolToApp(currentSchool),
