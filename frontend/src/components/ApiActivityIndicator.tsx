@@ -1,54 +1,115 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, LoaderCircle, TriangleAlert } from 'lucide-react'
-import { API_ACTIVITY_EVENT, type ApiActivitySnapshot } from '../lib/api'
-
-const EMPTY: ApiActivitySnapshot = { requests: [], activeCount: 0, blockingCount: 0 }
+import {
+  CheckCircle2,
+  LoaderCircle,
+  TriangleAlert,
+  UploadCloud,
+} from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useApiActivity } from '../lib/api-activity'
 
 export default function ApiActivityIndicator() {
-  const [snapshot, setSnapshot] = useState<ApiActivitySnapshot>(EMPTY)
-  const [resultVisible, setResultVisible] = useState(false)
-  const latestResultId = useRef<string | null>(null)
+  const snapshot = useApiActivity()
+  const [showResult, setShowResult] = useState(false)
+
+  const result = snapshot.lastResult
 
   useEffect(() => {
-    const handler = (event: Event) => {
-      const next = (event as CustomEvent<ApiActivitySnapshot>).detail || EMPTY
-      setSnapshot(next)
-      if (next.lastResult && next.lastResult.id !== latestResultId.current) {
-        latestResultId.current = next.lastResult.id
-        // GET completions are intentionally quiet. Mutations still show explicit completion/failure feedback.
-        setResultVisible(next.lastResult.method !== 'GET' || !next.lastResult.ok)
-      }
+    if (!result) {
+      setShowResult(false)
+      return
     }
-    window.addEventListener(API_ACTIVITY_EVENT, handler)
-    return () => window.removeEventListener(API_ACTIVITY_EVENT, handler)
-  }, [])
 
-  useEffect(() => {
-    if (!resultVisible || snapshot.activeCount > 0) return
-    const timer = window.setTimeout(() => setResultVisible(false), snapshot.lastResult?.ok ? 1400 : 3200)
-    return () => window.clearTimeout(timer)
-  }, [resultVisible, snapshot.activeCount, snapshot.lastResult])
+    setShowResult(true)
 
-  const primaryRequest = useMemo(() => {
-    const blocking = snapshot.requests.find((request) => request.blocking)
-    return blocking || snapshot.requests[0]
-  }, [snapshot.requests])
+    const timer = window.setTimeout(() => {
+      setShowResult(false)
+    }, 3500)
 
-  const showActive = snapshot.activeCount > 0 && primaryRequest
-  const showResult = !showActive && resultVisible && snapshot.lastResult
+    return () => {
+      window.clearTimeout(timer)
+    }
+  }, [result])
 
-  return <>
-    {snapshot.blockingCount > 0 && <div className="api-blocking-guard" aria-hidden="true" />}
-    <div className={`api-activity-region ${showActive || showResult ? 'visible' : ''}`} aria-live="polite" aria-atomic="true">
-      {showActive && <div className="api-activity-card loading" role="status">
-        <LoaderCircle className="api-spinner" size={19} />
-        <div><b>{primaryRequest.label}…</b><span>Please wait. Your request is being processed.</span></div>
-        {snapshot.activeCount > 1 && <em>+{snapshot.activeCount - 1}</em>}
-      </div>}
-      {showResult && <div className={`api-activity-card ${snapshot.lastResult.ok ? 'success' : 'error'}`} role="status">
-        {snapshot.lastResult.ok ? <CheckCircle2 size={19} /> : <TriangleAlert size={19} />}
-        <div><b>{snapshot.lastResult.ok ? 'Request completed' : 'Request failed'}</b><span>{snapshot.lastResult.message || (snapshot.lastResult.ok ? 'Your changes were processed successfully.' : 'Please try again.')}</span></div>
-      </div>}
+  const isBusy = snapshot.pendingCount > 0
+  const isWriteBusy = snapshot.pendingWriteCount > 0
+
+  const isUpload =
+    snapshot.currentLabel
+      ?.toLowerCase()
+      .includes('upload') ?? false
+
+  return (
+    <div
+      className="api-activity-layer"
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      {isBusy && (
+        <div
+          className={`api-activity-card loading ${
+            isWriteBusy ? 'write-loading' : 'read-loading'
+          }`}
+          role="status"
+        >
+          <div className="api-activity-icon">
+            {isUpload ? (
+              <UploadCloud size={19} />
+            ) : (
+              <LoaderCircle
+                size={19}
+                className="api-spinner"
+              />
+            )}
+          </div>
+
+          <div className="api-activity-content">
+            <b>
+              {snapshot.currentLabel ||
+                (isWriteBusy
+                  ? 'Processing request…'
+                  : 'Loading…')}
+            </b>
+
+            <span>
+              {isWriteBusy
+                ? 'Please wait while EduPro processes your request.'
+                : 'Fetching the latest information.'}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {showResult && result && (
+        <div
+          className={`api-activity-card ${
+            result.ok ? 'success' : 'error'
+          }`}
+          role="status"
+        >
+          <div className="api-activity-icon">
+            {result.ok ? (
+              <CheckCircle2 size={19} />
+            ) : (
+              <TriangleAlert size={19} />
+            )}
+          </div>
+
+          <div className="api-activity-content">
+            <b>
+              {result.ok
+                ? 'Request completed'
+                : 'Request failed'}
+            </b>
+
+            <span>
+              {result.message ||
+                (result.ok
+                  ? 'Your changes were processed successfully.'
+                  : 'Please try again.')}
+            </span>
+          </div>
+        </div>
+      )}
     </div>
-  </>
+  )
 }
