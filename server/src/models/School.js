@@ -1,4 +1,4 @@
-import mongoose from 'mongoose'
+import mongoose from 'mongoose' 
 
 const schoolSchema = new mongoose.Schema({
   appId: { type: String, required: true, unique: true, index: true },
