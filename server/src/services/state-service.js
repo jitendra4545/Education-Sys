@@ -5,7 +5,7 @@ import { cacheDelete, cacheRemember } from './cache-service.js'
 import { ensureWorkspace, readWorkspaceData, schoolWorkspaceCounts, writeWorkspaceData } from './workspace-store.js'
 import { invalidateSchoolAccessCache } from './subscription-service.js'
 
-export const emptySchoolData = () => ({ students: [], teachers: [], attendance: [], payments: [], exams: [], subjects: {}, marks: [], salaries: [], audit: [], notifications: [], syncQueue: [] })
+export const emptySchoolData = () => ({ students: [], teachers: [], attendance: [], payments: [], exams: [], subjects: {}, marks: [], salaries: [], audit: [], notifications: [] })
 
 function sanitizeSchoolInput(appSchool) {
   const { id, adminPassword: _adminPassword, studentCount: _studentCount, teacherCount: _teacherCount, ...rest } = appSchool
@@ -17,6 +17,9 @@ function schoolToApp(doc, counts = {}) {
     id: doc.appId,
     name: doc.name,
     code: doc.code,
+    institutionType: doc.institutionType || 'School',
+    classLabel: doc.classLabel || 'Class',
+    sectionLabel: doc.sectionLabel || 'Section',
     city: doc.city,
     address: doc.address,
     phone: doc.phone,
@@ -223,7 +226,7 @@ async function upsertSchool(appSchool) {
 
 
 const ADMIN_SCHOOL_COMPARE_FIELDS = [
-  'name', 'code', 'city', 'address', 'phone', 'email', 'logo', 'logoPublicId', 'principalName',
+  'name', 'code', 'institutionType', 'classLabel', 'sectionLabel', 'city', 'address', 'phone', 'email', 'logo', 'logoPublicId', 'principalName',
   'principalSignature', 'principalSignaturePublicId', 'adminName', 'adminEmail', 'activeAcademicYear',
   'academicStartMonth', 'receiptPrefix', 'active', 'onboardingFee', 'onboardingPaid', 'onboardingPaidAt',
   'onboardingFreeDays', 'subscriptionPlan', 'studentLimit', 'subscriptionCycle', 'subscriptionFee', 'customTenureDays', 'accessStartsAt',
@@ -246,7 +249,7 @@ function administratorAccountFieldsChanged(existing, incoming) {
 
 
 const SCHOOL_ADMIN_SETTING_FIELDS = [
-  'name', 'city', 'address', 'phone', 'email', 'logo', 'logoPublicId', 'principalName',
+  'name', 'institutionType', 'classLabel', 'sectionLabel', 'city', 'address', 'phone', 'email', 'logo', 'logoPublicId', 'principalName',
   'principalSignature', 'principalSignaturePublicId', 'activeAcademicYear', 'academicStartMonth', 'receiptPrefix',
 ]
 
@@ -309,6 +312,9 @@ export async function writeState(user, incoming) {
     const safeSchoolUpdate = {
       ...schoolToApp(currentSchool),
       name: appSchool.name,
+      institutionType: appSchool.institutionType || 'School',
+      classLabel: appSchool.classLabel || 'Class',
+      sectionLabel: appSchool.sectionLabel || 'Section',
       city: appSchool.city,
       address: appSchool.address,
       phone: appSchool.phone,
@@ -338,7 +344,7 @@ export async function writeState(user, incoming) {
 
   if (user.role !== 'Teacher') throw new Error('Permission denied')
 
-  // Teachers can persist only their own attendance/marks and offline sync metadata.
+  // Teachers can persist only their own attendance/marks and permitted audit/notification metadata.
   const current = await readWorkspaceData(schoolId)
 
   const mergeTeacherOwned = (existing = [], proposed = [], ownerField = 'teacherId') => {
@@ -361,7 +367,6 @@ export async function writeState(user, incoming) {
     marks: mergeTeacherOwned(current.marks, submitted.marks, 'teacherId'),
     audit: submitted.audit || current.audit,
     notifications: submitted.notifications || current.notifications,
-    syncQueue: submitted.syncQueue || current.syncQueue,
   }
   await writeWorkspaceData(schoolId, sanitizeWorkspaceForStorage(merged))
   await invalidateStateCaches(schoolId)

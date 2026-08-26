@@ -7,7 +7,7 @@ EduFlow keeps the approved v0 UI/UX while using a real development stack:
 - Backend: Node.js + Express
 - Database: MongoDB + Mongoose
 - Authentication: JWT + bcrypt password hashing
-- PWA/offline: service worker, local cache, IndexedDB offline snapshot/queue support
+- Installable web app: network-only service worker with no operational offline cache or sync queue
 
 ## Role model
 
@@ -95,7 +95,7 @@ Do not enable sample seeding on a production database.
 - Administrator cannot overwrite school workspaces.
 - School Admin and teacher passwords are hashed in `User`; temporary plaintext passwords are not returned by the API.
 - Fresh login requires the API/database; browser-local data is not accepted as an authentication source.
-- Existing authenticated sessions can continue with cached/offline workflows when connectivity drops.
+- Operational workflows require a live backend connection; failed writes remain unsaved and the UI asks the user to reconnect.
 - Helmet security headers.
 - Login/reset rate limiting.
 - JWT secret validation in production.

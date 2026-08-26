@@ -8,3 +8,5 @@ frontend/.env
 server/.env
 .DS_Store
 coverage/
+
+*.tsbuildinfo

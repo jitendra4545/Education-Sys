@@ -15,7 +15,7 @@ export function seedState() {
   ]
   return { administrator: { email: 'admin@eduflow.demo', password: 'admin123', name: 'EduFlow Administrator' }, schools: [school], data: { [schoolId]: {
     students, teachers,
-    attendance: [{ id: 'att_1', academicYear: '2026-27', date: '2026-08-16', className: 'Grade 8', section: 'A', records: { stu_aarav: 'Present', stu_diya: 'Present' }, teacherId: 'tea_meera', teacherName: 'Meera Joshi', role: 'Teacher', createdAt: now - 3600000, updatedAt: now - 3600000, synced: true }],
+    attendance: [{ id: 'att_1', academicYear: '2026-27', date: '2026-08-16', className: 'Grade 8', section: 'A', records: { stu_aarav: 'Present', stu_diya: 'Present' }, teacherId: 'tea_meera', teacherName: 'Meera Joshi', role: 'Teacher', createdAt: now - 3600000, updatedAt: now - 3600000 }],
     payments: [{ id: 'pay_1', receiptNo: 'NSA-0001', studentId: 'stu_aarav', installmentKey: '2026-04', installmentLabel: 'April 2026', amount: 1750, date: '2026-04-08', method: 'UPI', reference: 'UPI-0408', recordedBy: 'Priya Shah', createdAt: now - 86400000 * 100 }],
     exams: [{ id: 'exam_aug', name: 'Monthly Test - August', frequency: 'Monthly', period: 'August', academicYear: '2026-27', weightage: 10, status: 'Published' }],
     subjects: { 'Grade 8-A': ['Mathematics', 'Science', 'English', 'Social Science'], 'Grade 7-B': ['Mathematics', 'Science', 'English', 'Hindi'], 'Grade 9-C': ['Mathematics', 'Science', 'English', 'Social Science', 'Hindi'] },
@@ -23,6 +23,5 @@ export function seedState() {
     salaries: [{ id: 'sal_1', teacherId: 'tea_meera', month: '2026-07', amount: 32000, date: '2026-07-31', method: 'Bank Transfer', reference: 'SAL-JUL', recordedBy: 'Priya Shah' }],
     audit: [{ id: 'audit_1', user: 'Meera Joshi', role: 'Teacher', action: 'Marked attendance for Grade 8-A', entity: 'Attendance', entityId: 'att_1', time: now - 3600000 }],
     notifications: [{ id: 'n_1', title: 'Attendance saved', detail: 'Grade 8-A attendance was submitted by Meera Joshi.', section: 'Attendance', read: false, createdAt: now - 7200000 }],
-    syncQueue: [],
   } } }
 }

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch src/index.js",
+    "dev": "nodemon src/index.js",
     "start": "nodemon src/index.js",
     "seed:admin": "node src/seed-admin.js",
     "seed:sample": "node src/seed.js",
@@ -23,10 +23,12 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.15.1",
     "multer": "^2.0.2",
-    "nodemon": "^3.1.14",
     "pino": "^9.9.0",
     "pino-http": "^10.5.0",
     "rate-limit-redis": "^6.0.1",
     "redis": "^5.8.2"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
   }
 }

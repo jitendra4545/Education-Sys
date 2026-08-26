@@ -46,7 +46,7 @@ The compatibility API is unchanged, but storage is now partitioned into independ
 - salaries
 - audit
 - notifications
-- syncQueue
+- notifications
 
 Only sections whose checksum changed are written back to MongoDB. Existing single-document workspaces are lazily migrated automatically, or can be migrated ahead of deployment with:
 
@@ -65,7 +65,7 @@ Default pool: 5-50 connections per API process.
 - Express JSON responses are compressed.
 - Nginx gzip is enabled for static/text assets.
 - Static hashed frontend assets retain long browser caching.
-- Service worker remains non-cacheable so PWA updates are discovered correctly.
+- The service worker is network-only and does not cache the application shell or operational/API data.
 - Strong ETags are enabled.
 
 ### 6. Security and operational safeguards

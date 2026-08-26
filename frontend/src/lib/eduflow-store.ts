@@ -5,6 +5,7 @@ export type AttendanceStatus = 'Present' | 'Absent' | 'Late' | 'Leave'
 
 export type SubscriptionCycle = 'Monthly' | 'Quarterly' | 'Half-Yearly' | 'Yearly' | 'Custom'
 export type SubscriptionPlan = 'Starter' | 'Growth' | 'Pro' | 'Custom'
+export type InstitutionType = 'School' | 'College' | 'Institute' | 'Coaching Centre' | 'Other'
 export type SubscriptionPayment = {
   id: string
   type: 'Onboarding' | 'Subscription'
@@ -22,6 +23,9 @@ export type School = {
   id: string
   name: string
   code: string
+  institutionType?: InstitutionType
+  classLabel?: string
+  sectionLabel?: string
   city: string
   address: string
   phone: string
@@ -108,7 +112,6 @@ export type AttendanceSession = {
   role: Role
   createdAt: number
   updatedAt: number
-  synced: boolean
 }
 
 export type Payment = {
@@ -161,7 +164,6 @@ export type SalaryPayment = {
 
 export type AuditEvent = { id: string; user: string; role: Role; action: string; entity: string; entityId?: string; time: number }
 export type NotificationItem = { id: string; title: string; detail: string; section: Section; read: boolean; createdAt: number }
-export type SyncItem = { id: string; type: string; detail: string; status: 'Waiting' | 'Syncing' | 'Synced' | 'Failed'; createdAt: number }
 export type CalendarEvent = { id: string; schoolId?: string; title: string; description: string; type: 'Holiday' | 'Event' | 'Exam' | 'Meeting' | 'Reminder'; startDate: string; endDate: string; allDay: boolean; visibility: 'All' | 'School'; createdBy: string; createdByRole: Role }
 
 export type SchoolData = {
@@ -175,7 +177,6 @@ export type SchoolData = {
   salaries: SalaryPayment[]
   audit: AuditEvent[]
   notifications: NotificationItem[]
-  syncQueue: SyncItem[]
 }
 
 export type EduFlowDB = {
@@ -188,7 +189,6 @@ export type Session = { role: Role; name: string; email: string; schoolId?: stri
 
 export type FeeInstallment = { key: string; label: string; amount: number; dueDate: string }
 
-export const DB_KEY = 'eduflow-production-db-v2'
 export const SESSION_KEY = 'eduflow-production-session-v2'
 
 export function uid(prefix: string) {
@@ -306,7 +306,7 @@ export function seedDb(): EduFlowDB {
 }
 
 export function emptySchoolData(): SchoolData {
-  return { students: [], teachers: [], attendance: [], payments: [], exams: [], subjects: {}, marks: [], salaries: [], audit: [], notifications: [], syncQueue: [] }
+  return { students: [], teachers: [], attendance: [], payments: [], exams: [], subjects: {}, marks: [], salaries: [], audit: [], notifications: [] }
 }
 
 export function normalizeDb(input: EduFlowDB): EduFlowDB {
@@ -326,27 +326,6 @@ export function normalizeDb(input: EduFlowDB): EduFlowDB {
     })),
     data: input?.data || {},
   }
-}
-
-export function loadDb(): EduFlowDB {
-  if (typeof window === 'undefined') return seedDb()
-  try {
-    const stored = window.localStorage.getItem(DB_KEY)
-    return stored ? normalizeDb(JSON.parse(stored) as EduFlowDB) : seedDb()
-  } catch {
-    return seedDb()
-  }
-}
-
-export function redactSecrets(db: EduFlowDB): EduFlowDB {
-  const safe = structuredClone(db)
-  safe.schools.forEach((school) => { school.adminPassword = '' })
-  Object.values(safe.data).forEach((data) => data.teachers.forEach((teacher) => { teacher.password = '' }))
-  return safe
-}
-
-export function saveDb(db: EduFlowDB) {
-  if (typeof window !== 'undefined') window.localStorage.setItem(DB_KEY, JSON.stringify(redactSecrets(db)))
 }
 
 export function loadSession(): Session | null {

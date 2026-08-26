@@ -1,1 +1,0 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/apiactivityindicator.tsx","./src/lib/api-activity.ts","./src/lib/api.ts","./src/lib/bulk-import.ts","./src/lib/document-utils.ts","./src/lib/eduflow-store.ts","./src/lib/offline-db.ts","./src/store/eduflowslice.ts","./src/store/index.ts"],"version":"5.9.3"}

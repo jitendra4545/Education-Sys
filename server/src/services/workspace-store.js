@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import { Workspace } from '../models/Workspace.js'
 import { WorkspaceSection } from '../models/WorkspaceSection.js'
 
-export const WORKSPACE_SECTIONS = ['students', 'teachers', 'attendance', 'payments', 'exams', 'subjects', 'marks', 'salaries', 'audit', 'notifications', 'syncQueue']
+export const WORKSPACE_SECTIONS = ['students', 'teachers', 'attendance', 'payments', 'exams', 'subjects', 'marks', 'salaries', 'audit', 'notifications']
 
 function defaults(section) { return section === 'subjects' ? {} : [] }
 function checksum(value) { return crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex') }
