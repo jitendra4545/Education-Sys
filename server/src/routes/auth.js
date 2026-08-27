@@ -5,6 +5,9 @@ import { User } from '../models/User.js'
 import { readRestrictedState, readState } from '../services/state-service.js'
 import { authRequired, jwtSecret } from '../middleware/auth.js'
 import { getSchoolAccess, subscriptionBlockedPayload } from '../services/subscription-service.js'
+import { confirmPasswordOtp, requestPasswordOtp } from '../services/password-recovery-service.js'
+import { passwordPolicy } from '../domain/production-rules.js'
+import { emailDeliveryStatus } from '../services/email-service.js'
 
 export const authRouter = express.Router()
 
@@ -34,9 +37,9 @@ authRouter.post('/login', async (req, res, next) => {
       if (!access.allowed) schoolAccessRestriction = subscriptionBlockedPayload(school, access)
     }
     const token = jwt.sign(
-      { sub: user._id.toString(), role: user.role, schoolId: user.schoolId, teacherId: user.teacherId },
+      { sub: user._id.toString(), role: user.role, schoolId: user.schoolId, teacherId: user.teacherId, pv: Number(user.passwordVersion || 0) },
       jwtSecret(),
-      { expiresIn: process.env.JWT_EXPIRES_IN || '12h' },
+      { expiresIn: '12h' },
     )
     const session = {
       role: user.role,
@@ -62,30 +65,37 @@ authRouter.post('/login', async (req, res, next) => {
 authRouter.post('/change-password', authRequired, async (req, res, next) => {
   try {
     const { currentPassword, newPassword } = req.body || {}
-    if (!currentPassword || !newPassword || String(newPassword).length < 8) {
-      return res.status(400).json({ message: 'Current password and a new password of at least 8 characters are required' })
+    const policy = passwordPolicy(newPassword)
+    if (!currentPassword || !newPassword || !policy.ok) {
+      return res.status(400).json({ message: !currentPassword ? 'Current password is required' : policy.message })
     }
     const user = await User.findById(req.user._id)
     if (!user || !(await bcrypt.compare(String(currentPassword), user.passwordHash))) {
       return res.status(400).json({ message: 'Current password is incorrect' })
     }
     user.passwordHash = await bcrypt.hash(String(newPassword), 12)
+    user.passwordVersion = Number(user.passwordVersion || 0) + 1
     await user.save()
     res.json({ message: 'Password changed successfully' })
   } catch (error) { next(error) }
 })
 
-authRouter.post('/reset', async (req, res, next) => {
+authRouter.post('/password-recovery/request', async (req, res, next) => {
   try {
-    if (process.env.ALLOW_PASSWORD_RESET !== 'true') {
-      return res.status(501).json({ message: 'Password recovery is disabled until verified email/OTP recovery is configured.' })
-    }
-    const { email, newPassword } = req.body || {}
-    if (!email || !newPassword || String(newPassword).length < 8) return res.status(400).json({ message: 'A password of at least 8 characters is required' })
-    const user = await User.findOne({ email: String(email).trim().toLowerCase() })
-    if (!user) return res.status(404).json({ message: 'Account not found' })
-    user.passwordHash = await bcrypt.hash(String(newPassword), 12)
-    await user.save()
-    res.json({ message: 'Password reset successfully' })
+    if (!emailDeliveryStatus().configured) return res.status(503).json({ code: 'EMAIL_NOT_CONFIGURED', message: 'Password recovery email is not configured on this deployment.' })
+    await requestPasswordOtp(req.body?.email)
+    // Deliberately generic to avoid revealing whether an account exists.
+    res.status(202).json({ message: 'If an active EduPro account exists for that email, a verification code has been sent.' })
   } catch (error) { next(error) }
 })
+
+authRouter.post('/password-recovery/confirm', async (req, res, next) => {
+  try {
+    const { email, otp, newPassword } = req.body || {}
+    if (!email || !otp || !newPassword) return res.status(400).json({ message: 'Email, verification code and new password are required' })
+    res.json(await confirmPasswordOtp(email, otp, newPassword))
+  } catch (error) { next(error) }
+})
+
+// Removed insecure legacy reset behavior. Older clients receive an explicit upgrade response.
+authRouter.post('/reset', (_req, res) => res.status(410).json({ code: 'OTP_REQUIRED', message: 'Password recovery now requires the email verification code flow.' }))

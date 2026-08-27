@@ -1,7 +1,27 @@
 export type Role = 'Administrator' | 'School Admin' | 'Teacher'
-export type Section = 'Overview' | 'Schools' | 'Students' | 'Teachers' | 'Attendance' | 'Calendar' | 'Fees' | 'Analytics' | 'Academics' | 'Reports' | 'History' | 'Audit'
+export type Section = 'Overview' | 'Schools' | 'Sales CRM' | 'Students' | 'Teachers' | 'Attendance' | 'Timetable' | 'Calendar' | 'Fees' | 'Analytics' | 'Academics' | 'Reports' | 'History' | 'Audit'
 export type FeePlan = 'Monthly' | 'Half-Yearly' | 'Yearly'
 export type AttendanceStatus = 'Present' | 'Absent' | 'Late' | 'Leave'
+export type SalesStage = 'LEAD' | 'CONTACTED' | 'MEETING SCHEDULED' | 'DEMO COMPLETED' | 'TRIAL' | 'FOLLOW-UP' | 'WON' | 'LOST' | 'RENEWAL'
+export type SalesLostReason = 'Too expensive' | 'Already uses software' | 'Not interested' | 'Needs parent app' | 'Needs WhatsApp' | 'Owner unavailable' | 'Follow up later'
+
+export type SalesLead = {
+  id: string
+  schoolName: string
+  contactPerson: string
+  phone: string
+  email: string
+  city: string
+  estimatedStudents: number
+  stage: SalesStage
+  lostReason?: SalesLostReason | ''
+  notes: string
+  nextFollowUp: string
+  source: string
+  linkedSchoolId?: string
+  createdAt: number
+  updatedAt: number
+}
 
 export type SubscriptionCycle = 'Monthly' | 'Quarterly' | 'Half-Yearly' | 'Yearly' | 'Custom'
 export type SubscriptionPlan = 'Starter' | 'Growth' | 'Pro' | 'Custom'
@@ -58,6 +78,7 @@ export type School = {
   privacyVersion?: string
   studentCount?: number
   teacherCount?: number
+  registeredAt?: string
 }
 
 export type StudentDocument = { id: string; name: string; type: string; url?: string; publicId?: string; resourceType?: 'image' | 'raw'; dataUrl?: string; uploadedAt: number }
@@ -78,6 +99,9 @@ export type Student = {
   address: string
   feePlan: FeePlan
   annualFee: number
+  admissionFee?: number
+  vehicleFee?: number
+  usesTransport?: boolean
   feeStartMonth: number
   installmentMode?: 'Auto' | 'Custom'
   customInstallmentAmount?: number
@@ -151,6 +175,22 @@ export type MarkRecord = {
   updatedAt: number
 }
 
+export type TimetableEntry = {
+  id: string
+  academicYear: string
+  day: 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday'
+  className: string
+  section: string
+  subject: string
+  teacherId: string
+  teacherName: string
+  startTime: string
+  endTime: string
+  room?: string
+  createdAt: number
+  updatedAt: number
+}
+
 export type SalaryPayment = {
   id: string
   teacherId: string
@@ -175,14 +215,16 @@ export type SchoolData = {
   subjects: Record<string, string[]>
   marks: MarkRecord[]
   salaries: SalaryPayment[]
+  timetable: TimetableEntry[]
   audit: AuditEvent[]
   notifications: NotificationItem[]
 }
 
 export type EduFlowDB = {
-  administrator: { email: string; name: string }
+  administrator: { email: string; name: string; founderName?: string; founderSignature?: string; founderSignaturePublicId?: string }
   schools: School[]
   data: Record<string, SchoolData>
+  salesLeads: SalesLead[]
 }
 
 export type Session = { role: Role; name: string; email: string; schoolId?: string; teacherId?: string; schoolAccessEndsAt?: string; schoolAccessRestricted?: boolean; schoolAccessCode?: string; schoolAccessMessage?: string; schoolSupportPhone?: string }
@@ -214,8 +256,13 @@ export function feeInstallments(student: Student, school: School): FeeInstallmen
   const startYear = academicStartYear(school.activeAcademicYear)
   const mode = student.installmentMode ?? 'Auto'
   const custom = Math.max(0, Number(student.customInstallmentAmount || 0))
+  const extras: FeeInstallment[] = []
+  const admissionFee = Math.max(0, Number(student.admissionFee || 0))
+  const vehicleFee = student.usesTransport ? Math.max(0, Number(student.vehicleFee || 0)) : 0
+  if (admissionFee > 0) extras.push({ key: `ADMISSION-${student.id}`, label: 'Admission Fee', amount: admissionFee, dueDate: student.admissionDate || `${startYear}-${String(startMonth).padStart(2, '0')}-01` })
+  if (vehicleFee > 0) extras.push({ key: `${school.activeAcademicYear}-VEHICLE`, label: `Vehicle / Transport Fee ${school.activeAcademicYear}`, amount: vehicleFee, dueDate: `${startYear}-${String(startMonth).padStart(2, '0')}-10` })
   if (student.feePlan === 'Yearly') {
-    return [{ key: `${school.activeAcademicYear}-YEAR`, label: `Annual Fee ${school.activeAcademicYear}`, amount: total, dueDate: `${startYear}-${String(startMonth).padStart(2, '0')}-10` }]
+    return [...extras, { key: `${school.activeAcademicYear}-YEAR`, label: `Annual Fee ${school.activeAcademicYear}`, amount: total, dueDate: `${startYear}-${String(startMonth).padStart(2, '0')}-10` }]
   }
   if (student.feePlan === 'Half-Yearly') {
     const secondRaw = startMonth + 6
@@ -223,14 +270,14 @@ export function feeInstallments(student: Student, school: School): FeeInstallmen
     const secondYear = secondRaw > 12 ? startYear + 1 : startYear
     const first = mode === 'Custom' && custom > 0 ? Math.min(custom, total) : total / 2
     const second = Math.max(0, total - first)
-    return [
+    return [...extras,
       { key: `${school.activeAcademicYear}-H1`, label: `First Half ${school.activeAcademicYear}`, amount: first, dueDate: `${startYear}-${String(startMonth).padStart(2, '0')}-10` },
       { key: `${school.activeAcademicYear}-H2`, label: `Second Half ${school.activeAcademicYear}`, amount: second, dueDate: `${secondYear}-${String(secondMonth).padStart(2, '0')}-10` },
     ]
   }
   const count = 12
   const base = mode === 'Custom' && custom > 0 ? custom : total / count
-  const items: FeeInstallment[] = []
+  const items: FeeInstallment[] = [...extras]
   let allocated = 0
   for (let i = 0; i < count; i += 1) {
     const raw = startMonth + i
@@ -247,6 +294,15 @@ export function feeInstallments(student: Student, school: School): FeeInstallmen
     })
   }
   return items
+}
+
+export function scheduledFeeTotal(student: Student, school: School) {
+  return feeInstallments(student, school).reduce((sum, item) => sum + Number(item.amount || 0), 0)
+}
+
+export function scheduledPaidTotal(data: SchoolData, student: Student, school: School) {
+  const keys = new Set(feeInstallments(student, school).map((item) => item.key))
+  return data.payments.filter((payment) => payment.studentId === student.id && keys.has(payment.installmentKey)).reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
 }
 
 export function installmentPaid(data: SchoolData, studentId: string, key: string) {
@@ -302,11 +358,12 @@ export function seedDb(): EduFlowDB {
     administrator: { email: 'administrator@eduflow.app', name: 'System Administrator' },
     schools: [],
     data: {},
+    salesLeads: [],
   }
 }
 
 export function emptySchoolData(): SchoolData {
-  return { students: [], teachers: [], attendance: [], payments: [], exams: [], subjects: {}, marks: [], salaries: [], audit: [], notifications: [] }
+  return { students: [], teachers: [], attendance: [], payments: [], exams: [], subjects: {}, marks: [], salaries: [], timetable: [], audit: [], notifications: [] }
 }
 
 export function normalizeDb(input: EduFlowDB): EduFlowDB {
@@ -324,7 +381,8 @@ export function normalizeDb(input: EduFlowDB): EduFlowDB {
       customTenureDays: Number(school.customTenureDays || 30),
       subscriptionPayments: school.subscriptionPayments || [],
     })),
-    data: input?.data || {},
+    data: Object.fromEntries(Object.entries(input?.data || {}).map(([schoolId, data]) => [schoolId, { ...data, timetable: data.timetable || [], students: (data.students || []).map((student) => ({ ...student, admissionFee: Number(student.admissionFee || 0), vehicleFee: Number(student.vehicleFee || 0), usesTransport: Boolean(student.usesTransport) })) }])),
+    salesLeads: (input?.salesLeads || []).map((lead) => ({ ...lead, estimatedStudents: Number(lead.estimatedStudents || 0), lostReason: lead.lostReason || '', notes: lead.notes || '', nextFollowUp: lead.nextFollowUp || '', source: lead.source || 'Direct visit', createdAt: Number(lead.createdAt || Date.now()), updatedAt: Number(lead.updatedAt || Date.now()) })),
   }
 }
 

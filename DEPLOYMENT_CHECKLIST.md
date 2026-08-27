@@ -40,3 +40,24 @@ The bundled production Compose file runs Redis as an ephemeral cache with a 256 
 - Existing schools created before plan caps default to Growth / 500 students until you explicitly assign another plan.
 - Verify each existing school's current active student count before downgrading its cap.
 - Test add-student and Excel/CSV import at the cap boundary before production rollout.
+
+## Production V1 security, timetable, renewal and monitoring
+
+- [ ] Configure a verified email sender and set `RESEND_API_KEY` + `EMAIL_FROM`.
+- [ ] Generate and set a unique long `OTP_SECRET` (separate from `JWT_SECRET`).
+- [ ] Test Forgot Password end-to-end: request OTP, wrong OTP, expired OTP, correct OTP, new login.
+- [ ] Confirm repeated OTP attempts are rate-limited and the UI never reveals whether an email exists.
+- [ ] Run `npm test` and require all critical tests to pass before deployment.
+- [ ] Run a clean frontend production build (`npm ci --prefix frontend && npm run build`).
+- [ ] As School Admin, create timetable periods and confirm overlapping teacher/class periods are rejected.
+- [ ] As Teacher, confirm **My Timetable** contains only the logged-in teacher's periods and cannot be edited.
+- [ ] Admit one student with no optional fees and confirm the old fee flow is unchanged.
+- [ ] Admit one student with an Admission Fee and confirm it appears once in pending fees and the receipt.
+- [ ] Admit one transport student and confirm the Vehicle/Transport Fee appears for the academic year.
+- [ ] Set a staging school expiry to 30, 15, 7 and 1 days away and verify the banner/reminder behavior.
+- [ ] Configure at least one external alert destination: `ALERT_WEBHOOK_URL` or `ALERT_EMAIL`.
+- [ ] Trigger a controlled staging 5xx error and confirm the operational alert destination receives it.
+- [ ] Verify the Administrator dashboard shows MongoDB, Redis, Email/OTP and alert configuration health.
+- [ ] Enable production MongoDB backups and complete at least one restore drill before onboarding schools.
+- [ ] After a successful password reset, verify an older JWT/session can no longer access an authenticated API route.
+- [ ] Verify repeated OTP resend requests inside `PASSWORD_OTP_RESEND_SECONDS` do not generate repeated emails.

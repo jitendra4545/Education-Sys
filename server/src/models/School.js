@@ -35,6 +35,8 @@ const schoolSchema = new mongoose.Schema({
   accessEndsAt: { type: String, default: '', index: true },
   privacyAcceptedAt: { type: String, default: '' },
   privacyVersion: { type: String, default: '' },
+  registeredAt: { type: String, default: '' },
+  subscriptionReminderKeys: [{ type: String }],
   subscriptionPayments: [{
     id: { type: String, required: true },
     type: { type: String, enum: ['Onboarding', 'Subscription'], required: true },

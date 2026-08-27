@@ -34,6 +34,11 @@ export const bootstrapApp = createAsyncThunk('eduflow/bootstrap', async (_, { re
     const { db } = await api.loadState()
     return { db, session: localSession, apiConnected: true }
   } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 401) {
+      setToken(null)
+      saveSession(null)
+      return { db: seedDb(), session: null, apiConnected: true }
+    }
     if (error instanceof ApiRequestError && error.status === 402) {
       const details = error.details
       const restrictedSession: Session = {

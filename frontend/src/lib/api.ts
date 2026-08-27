@@ -20,6 +20,57 @@ export type ApiFailure = {
   supportPhone?: string
 }
 
+
+
+export type PlatformAnalyticsSchool = {
+  id: string
+  name: string
+  code: string
+  city: string
+  active: boolean
+  subscriptionPlan: string
+  subscriptionCycle: string
+  subscriptionFee: number
+  onboardingFee: number
+  onboardingPaid: boolean
+  accessStartsAt: string | null
+  accessEndsAt: string | null
+  billing: {
+    status: 'Current' | 'Renewal due soon' | 'Renewal overdue' | 'Onboarding pending' | 'Suspended'
+    pending: boolean
+    pendingAmount: number
+    reason: string
+    paidTotal: number
+    daysToExpiry: number | null
+    latestPayment: { amount: number; paidAt: string; type: string; method: string } | null
+  }
+  performance: {
+    academicYear: string
+    students: number
+    teachers: number
+    attendancePct: number
+    academicAverage: number
+    feeCollected: number
+    feePayments: number
+    resultRecords: number
+    attendanceSessions: number
+    monthly: Array<{ key: string; label: string; attendance: number; academicAverage: number; feeCollected: number; admissions: number }>
+  }
+}
+
+export type PlatformAnalyticsResponse = {
+  generatedAt: string
+  summary: {
+    totalSchools: number
+    schoolsWithPayments: number
+    currentSchools: number
+    pendingSchools: number
+    totalRevenue: number
+    pendingAmount: number
+  }
+  schools: PlatformAnalyticsSchool[]
+}
+
 export class ApiRequestError extends Error {
   status: number
   details: ApiFailure
@@ -36,9 +87,31 @@ export function setToken(token: string | null) {
   else window.localStorage.removeItem(TOKEN_KEY)
 }
 
+
+export function getTokenExpiryMs(token = getToken()) {
+  if (!token) return null
+  try {
+    const encoded = token.split('.')[1]
+    if (!encoded) return null
+    const normalized = encoded.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
+    const payload = JSON.parse(window.atob(padded)) as { exp?: number }
+    return payload.exp ? Number(payload.exp) * 1000 : null
+  } catch { return null }
+}
+
+function expireLocalAuth(path: string, status: number) {
+  if (status !== 401 || !getToken()) return
+  if (path.includes('/auth/login') || path.includes('/auth/password-recovery')) return
+  setToken(null)
+  window.dispatchEvent(new CustomEvent('eduflow:auth-expired'))
+}
+
 function activityLabel(path: string, method: string) {
   const upper = method.toUpperCase()
   if (path.includes('/auth/login')) return 'Signing in'
+  if (path.includes('/auth/password-recovery/request')) return 'Sending verification code'
+  if (path.includes('/auth/password-recovery/confirm')) return 'Resetting password'
   if (path.includes('/auth/reset')) return 'Resetting password'
   if (path.includes('/auth/change-password')) return 'Updating password'
   if (path.includes('/uploads') && upper === 'POST') return 'Uploading file'
@@ -60,6 +133,8 @@ function activityLabel(path: string, method: string) {
 function activitySuccessMessage(path: string, method: string) {
   const upper = method.toUpperCase()
   if (path.includes('/auth/login')) return 'Signed in successfully.'
+  if (path.includes('/auth/password-recovery/request')) return 'Verification code requested.'
+  if (path.includes('/auth/password-recovery/confirm')) return 'Password reset successfully.'
   if (path.includes('/auth/reset')) return 'Password reset successfully.'
   if (path.includes('/auth/change-password')) return 'Password updated successfully.'
   if (path.includes('/uploads') && upper === 'POST') return 'File uploaded successfully.'
@@ -101,6 +176,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const response = await fetch(`${API_URL}${path}`, { ...init, headers, signal: timeoutSignal.signal })
     const body = await response.json().catch(() => ({}))
     if (!response.ok) {
+      expireLocalAuth(path, response.status)
       const failure = body as ApiFailure
       const message = failure.message || `Request failed (${response.status})`
       finishApiActivity({ isWrite, ok: false, message })
@@ -136,6 +212,7 @@ async function uploadRequest(file: File, purpose: string) {
     const response = await fetch(`${API_URL}${path}`, { method: 'POST', headers, body: form, signal: timeoutSignal.signal })
     const body = await response.json().catch(() => ({}))
     if (!response.ok) {
+      expireLocalAuth(path, response.status)
       const failure = body as ApiFailure
       const message = failure.message || `Upload failed (${response.status})`
       finishApiActivity({ isWrite, ok: false, message })
@@ -158,7 +235,8 @@ async function uploadRequest(file: File, purpose: string) {
 export const api = {
   health: () => request<{ ok: boolean }>('/health'),
   login: (email: string, password: string) => request<{ token: string; session: Session; db: EduFlowDB; accessRestriction?: ApiFailure | null }>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
-  resetPassword: (email: string, newPassword: string) => request<{ message: string }>('/auth/reset', { method: 'POST', body: JSON.stringify({ email, newPassword }) }),
+  requestPasswordOtp: (email: string) => request<{ message: string }>('/auth/password-recovery/request', { method: 'POST', body: JSON.stringify({ email }) }),
+  confirmPasswordReset: (email: string, otp: string, newPassword: string) => request<{ message: string }>('/auth/password-recovery/confirm', { method: 'POST', body: JSON.stringify({ email, otp, newPassword }) }),
   changePassword: (currentPassword: string, newPassword: string) => request<{ message: string }>('/auth/change-password', { method: 'POST', body: JSON.stringify({ currentPassword, newPassword }) }),
   loadState: () => request<{ db: EduFlowDB }>('/state'),
   saveState: (db: EduFlowDB) => request<{ db: EduFlowDB }>('/state', { method: 'PUT', body: JSON.stringify({ db }) }),
@@ -168,4 +246,6 @@ export const api = {
   createCalendarEvent: (event: Partial<CalendarEvent>) => request<{ event: CalendarEvent }>('/calendar', { method: 'POST', body: JSON.stringify(event) }),
   updateCalendarEvent: (id: string, event: Partial<CalendarEvent>) => request<{ message: string }>(`/calendar/${id}`, { method: 'PUT', body: JSON.stringify(event) }),
   deleteCalendarEvent: (id: string) => request<{ message: string }>(`/calendar/${id}`, { method: 'DELETE' }),
+  systemStats: () => request<{ mongo: { connected: boolean }; redis: { configured: boolean; connected: boolean }; email: { configured: boolean; provider: string }; monitoring: { configured: boolean; webhookConfigured: boolean; alertEmailConfigured: boolean; recent: Array<{ id: string; at: string; level: string; message: string }> }; uptimeSeconds: number }>('/system/stats'),
+  platformAnalytics: () => request<PlatformAnalyticsResponse>('/system/admin-analytics'),
 }

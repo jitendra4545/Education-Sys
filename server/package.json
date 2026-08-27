@@ -8,7 +8,8 @@
     "start": "nodemon src/index.js",
     "seed:admin": "node src/seed-admin.js",
     "seed:sample": "node src/seed.js",
-    "migrate:workspaces": "node src/migrate-workspaces.js"
+    "migrate:workspaces": "node src/migrate-workspaces.js",
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

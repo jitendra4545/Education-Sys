@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken'
 import { User } from '../models/User.js'
 import { getSchoolAccess, subscriptionBlockedPayload } from '../services/subscription-service.js'
+import { passwordVersionMatches } from '../domain/production-rules.js'
 
 function jwtSecret() {
   const value = process.env.JWT_SECRET || 'development-secret-change-me'
@@ -17,6 +18,7 @@ export async function authRequired(req, res, next) {
     const payload = jwt.verify(token, jwtSecret())
     const user = await User.findById(payload.sub).lean()
     if (!user || !user.active) return res.status(401).json({ message: 'Account is inactive' })
+    if (!passwordVersionMatches(user.passwordVersion, payload.pv)) return res.status(401).json({ message: 'Your password changed. Please sign in again.' })
     req.user = user
     next()
   } catch (error) {

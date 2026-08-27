@@ -27,7 +27,10 @@ export async function ensureAdministrator({ resetPassword = false } = {}) {
   user.schoolId = null
   user.teacherId = null
   user.active = true
-  if (resetPassword) user.passwordHash = await bcrypt.hash(DEFAULT_ADMIN_PASSWORD, 12)
+  if (resetPassword) {
+    user.passwordHash = await bcrypt.hash(DEFAULT_ADMIN_PASSWORD, 12)
+    user.passwordVersion = Number(user.passwordVersion || 0) + 1
+  }
   await user.save()
   return user
 }

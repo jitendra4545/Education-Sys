@@ -144,3 +144,70 @@ Analytics are derived from existing attendance, marks, exams, students and payme
 - Requests have a 30-second frontend timeout by default (`VITE_API_TIMEOUT_MS`) so a stalled network cannot leave the UI loading forever.
 - Uploads use the same lifecycle handling as JSON API calls.
 - Existing feature-specific toasts and business logic are unchanged.
+
+## Production V1 hardening additions (August 2026)
+
+The existing EduPro/EduFlow workflows were preserved. This release adds the following isolated production features without replacing the current student, attendance, marks, fee-payment, receipt, report-card, subscription, or role-permission flows:
+
+1. Secure Email/OTP password recovery using a short-lived, hashed one-time code and a generic response that does not reveal whether an email is registered.
+2. Critical automated server tests for password policy, tenant isolation, teacher-owned writes, subscription access, renewal thresholds, optional fees, and timetable conflict/validation rules.
+3. School Admin class/section timetable management with teacher and class/section overlap protection.
+4. Teacher **My Timetable** view, server-filtered to the logged-in teacher.
+5. Optional one-time admission fee using the existing installment/payment/receipt pipeline.
+6. Optional academic-year vehicle/transport fee using the existing installment/payment/receipt pipeline.
+7. Subscription expiry banner with **Renew now** action for active subscriptions inside the final 30 days.
+8. Automated email renewal reminders exactly at 30, 15, 7, and 1 day before access expiry; reminder keys are persisted to prevent duplicate sends.
+9. Operational monitoring for API 5xx responses, MongoDB/Redis health, process-level failures, email/reminder failures, plus Administrator system-health visibility.
+10. Webhook and/or email alert destinations can be configured without adding another runtime npm dependency.
+
+### Required production configuration for these additions
+
+- `RESEND_API_KEY` — email delivery provider API key.
+- `EMAIL_FROM` — verified sender, for example `EduPro <no-reply@yourdomain.com>`.
+- `OTP_SECRET` — separate long random secret; do not reuse a sample value.
+- Configure at least one of `ALERT_WEBHOOK_URL` or `ALERT_EMAIL` for external operational alerts.
+- Keep `SUPPORT_PHONE` set to the actual renewal/support number shown by EduPro.
+
+### Verification commands
+
+```bash
+npm ci --prefix server
+npm ci --prefix frontend
+npm test
+npm run build
+```
+
+The included critical test suite can be run with `npm test` from the project root.
+
+### Password recovery hardening details
+
+- OTPs are generated cryptographically, stored only as HMAC hashes, expire automatically, and are single-use.
+- Recovery requests use generic responses to avoid account enumeration.
+- Route/IP rate limiting plus a per-account resend cooldown reduce OTP abuse.
+- Incorrect OTP attempts are capped.
+- Successful password reset/change increments the account password version, invalidating previously issued JWT sessions.
+
+## Administrator Sales CRM + Welcome / Subscription Receipts
+
+- Added Administrator-only School Sales CRM persisted in MongoDB.
+- Added LEAD, CONTACTED, MEETING SCHEDULED, DEMO COMPLETED, TRIAL, FOLLOW-UP, WON, LOST, and RENEWAL stages.
+- LOST stage requires a structured lost-sale reason.
+- Added follow-up date, estimated students, source, contact details, notes and lead filtering.
+- Added pipeline-by-stage and lost-reason summaries.
+- New school registration automatically links a matching prospect and marks it WON.
+- Added automatic EduPro welcome-certificate PDF generation when an institution is registered, plus re-download from the institution table/onboarding modal.
+- Added automatic EduPro onboarding/subscription payment receipt PDF generation when Administrator records payment, plus receipt re-download from billing history.
+- Added Administrator founder/authorized-signatory name and signature upload; the saved signature is printed on welcome certificates and platform payment receipts.
+- Founder signature settings are Administrator-only and do not appear in School Admin/Teacher state.
+- Added sales CRM validation test; critical test suite now contains 11 passing tests.
+
+## Administrator + school analytics and 12-hour session hardening (27 Aug 2026)
+
+- Added Administrator **Analytics** navigation with a protected aggregate endpoint (`GET /api/system/admin-analytics`).
+- Administrator can see schools with recorded payments, billing-current schools, onboarding/renewal pending schools, expected pending amounts, total platform revenue, latest payment and access expiry.
+- Added school-level aggregate performance drill-down: active students/teachers, attendance %, academic average, school fee collection, monthly attendance, monthly academic activity, monthly fee collection and admissions.
+- Platform Administrator still receives no individual student/teacher/payment records; the backend returns aggregate metrics only.
+- School Admin Analytics now includes an academic-year + month selector and a focused monthly snapshot for attendance, school fee collection, academic average and admissions.
+- JWT login lifetime is fixed at 12 hours. The frontend schedules logout from the token `exp` value and also reacts to authenticated API/upload `401` responses by clearing local auth and returning to Login.
+- App bootstrap now clears stale local sessions when the backend reports an expired/invalid token.
+- Critical backend regression suite expanded to 13 tests, including platform billing-state and aggregate school-performance rules.

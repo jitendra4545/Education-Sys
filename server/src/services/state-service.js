@@ -1,11 +1,81 @@
 import bcrypt from 'bcryptjs'
 import { School } from '../models/School.js'
 import { User } from '../models/User.js'
+import { SalesLead } from '../models/SalesLead.js'
+import { validateSalesLead } from '../domain/sales-rules.js'
 import { cacheDelete, cacheRemember } from './cache-service.js'
 import { ensureWorkspace, readWorkspaceData, schoolWorkspaceCounts, writeWorkspaceData } from './workspace-store.js'
 import { invalidateSchoolAccessCache } from './subscription-service.js'
+import { mergeTeacherOwned, timetableConflict, validateOptionalFees, validateTimetableEntry } from '../domain/production-rules.js'
 
-export const emptySchoolData = () => ({ students: [], teachers: [], attendance: [], payments: [], exams: [], subjects: {}, marks: [], salaries: [], audit: [], notifications: [] })
+export const emptySchoolData = () => ({ students: [], teachers: [], attendance: [], payments: [], exams: [], subjects: {}, marks: [], salaries: [], timetable: [], audit: [], notifications: [] })
+
+function salesLeadToApp(doc) {
+  return {
+    id: doc.appId,
+    schoolName: doc.schoolName,
+    contactPerson: doc.contactPerson || '',
+    phone: doc.phone || '',
+    email: doc.email || '',
+    city: doc.city || '',
+    estimatedStudents: Number(doc.estimatedStudents || 0),
+    stage: doc.stage || 'LEAD',
+    lostReason: doc.lostReason || '',
+    notes: doc.notes || '',
+    nextFollowUp: doc.nextFollowUp || '',
+    source: doc.source || 'Direct visit',
+    linkedSchoolId: doc.linkedSchoolId || '',
+    createdAt: doc.createdAt ? new Date(doc.createdAt).getTime() : Date.now(),
+    updatedAt: doc.updatedAt ? new Date(doc.updatedAt).getTime() : Date.now(),
+  }
+}
+
+function sanitizeSalesLead(input) {
+  const validation = validateSalesLead(input)
+  if (!validation.ok) throw new Error(validation.message)
+  return {
+    appId: String(input.id || '').trim(),
+    schoolName: validation.schoolName,
+    contactPerson: String(input.contactPerson || '').trim(),
+    phone: String(input.phone || '').trim(),
+    email: String(input.email || '').trim().toLowerCase(),
+    city: String(input.city || '').trim(),
+    estimatedStudents: Math.max(0, Number(input.estimatedStudents || 0)),
+    stage: validation.stage,
+    lostReason: validation.lostReason,
+    notes: String(input.notes || '').trim().slice(0, 4000),
+    nextFollowUp: String(input.nextFollowUp || '').trim(),
+    source: String(input.source || 'Direct visit').trim(),
+    linkedSchoolId: String(input.linkedSchoolId || '').trim(),
+  }
+}
+
+async function syncSalesLeads(incoming) {
+  const leads = Array.isArray(incoming) ? incoming : []
+  const sanitized = leads.map(sanitizeSalesLead)
+  if (sanitized.some((lead) => !lead.appId)) throw new Error('Every sales lead requires an ID')
+  const ids = sanitized.map((lead) => lead.appId)
+  if (new Set(ids).size !== ids.length) throw new Error('Duplicate sales lead IDs are not allowed')
+  if (!sanitized.length) {
+    await SalesLead.deleteMany({})
+    return
+  }
+
+  const existingDocs = await SalesLead.find({ appId: { $in: ids } }).lean()
+  const existingById = new Map(existingDocs.map((lead) => [lead.appId, lead]))
+  const fields = ['schoolName', 'contactPerson', 'phone', 'email', 'city', 'estimatedStudents', 'stage', 'lostReason', 'notes', 'nextFollowUp', 'source', 'linkedSchoolId']
+  const changed = sanitized.filter((lead) => {
+    const current = existingById.get(lead.appId)
+    if (!current) return true
+    return fields.some((field) => !sameJson(current[field], lead[field]))
+  })
+  if (changed.length) {
+    await SalesLead.bulkWrite(changed.map((lead) => ({
+      updateOne: { filter: { appId: lead.appId }, update: { $set: lead }, upsert: true },
+    })), { ordered: true })
+  }
+  await SalesLead.deleteMany({ appId: { $nin: ids } })
+}
 
 function sanitizeSchoolInput(appSchool) {
   const { id, adminPassword: _adminPassword, studentCount: _studentCount, teacherCount: _teacherCount, ...rest } = appSchool
@@ -50,6 +120,7 @@ function schoolToApp(doc, counts = {}) {
     accessEndsAt: doc.accessEndsAt || undefined,
     privacyAcceptedAt: doc.privacyAcceptedAt || undefined,
     privacyVersion: doc.privacyVersion || undefined,
+    registeredAt: doc.registeredAt || (doc.createdAt ? new Date(doc.createdAt).toISOString() : undefined),
     subscriptionPayments: (doc.subscriptionPayments || []).map((item) => ({
       id: item.id, type: item.type, amount: Number(item.amount || 0), paidAt: item.paidAt,
       method: item.method || 'Manual', reference: item.reference || '', accessFrom: item.accessFrom || undefined,
@@ -67,13 +138,14 @@ function sanitizeWorkspaceForStorage(data) {
   }
 }
 
-function sanitizeTeacherView(source) {
+function sanitizeTeacherView(source, teacherId) {
   return {
     ...source,
-    students: (source.students || []).map((student) => ({ ...student, annualFee: 0, customInstallmentAmount: 0 })),
+    students: (source.students || []).map((student) => ({ ...student, annualFee: 0, customInstallmentAmount: 0, admissionFee: 0, vehicleFee: 0 })),
     teachers: (source.teachers || []).map((teacher) => ({ ...teacher, salary: 0, password: '' })),
     payments: [],
     salaries: [],
+    timetable: (source.timetable || []).filter((item) => item.teacherId === teacherId),
     audit: (source.audit || []).filter((item) => !['Payment', 'Salary'].includes(item.entity)),
     notifications: (source.notifications || []).filter((item) => item.section !== 'Fees'),
   }
@@ -96,6 +168,8 @@ function validateWorkspaceData(data, studentLimit = Number.POSITIVE_INFINITY) {
     if (admissionNos.has(key)) throw new Error(`Duplicate student admission number: ${student.admissionNo}`)
     admissionNos.add(key)
     if (Number(student.annualFee || 0) < 0) throw new Error(`Annual fee cannot be negative for ${student.name || student.admissionNo}`)
+    const optionalFeeValidation = validateOptionalFees(student)
+    if (!optionalFeeValidation.ok) throw new Error(optionalFeeValidation.message)
   }
   const teacherEmails = new Set()
   const employeeIds = new Set()
@@ -107,6 +181,16 @@ function validateWorkspaceData(data, studentLimit = Number.POSITIVE_INFINITY) {
     if (employeeIds.has(employeeId)) throw new Error(`Duplicate teacher employee ID: ${teacher.employeeId}`)
     teacherEmails.add(email); employeeIds.add(employeeId)
     if (Number(teacher.salary || 0) < 0) throw new Error(`Teacher salary cannot be negative for ${teacher.name || teacher.employeeId}`)
+  }
+  const timetable = Array.isArray(data?.timetable) ? data.timetable : []
+  const validated = []
+  for (const entry of timetable) {
+    const validation = validateTimetableEntry(entry)
+    if (!validation.ok) throw new Error(validation.message)
+    if (!teachers.some((teacher) => teacher.id === entry.teacherId && teacher.status === 'Active')) throw new Error(`Timetable teacher is unavailable for ${entry.subject}`)
+    const conflict = timetableConflict(validated, entry)
+    if (conflict) throw new Error(`Timetable conflict on ${entry.day} ${entry.startTime}-${entry.endTime} for ${entry.className}-${entry.section} or assigned teacher`)
+    validated.push(entry)
   }
 }
 
@@ -126,6 +210,7 @@ export function readRestrictedState(user, school) {
     schools: school ? [schoolToApp(school)] : [],
     // Expired/pending school sessions receive no operational school records.
     data: school ? { [school.appId]: emptySchoolData() } : {},
+    salesLeads: [],
   }
 }
 
@@ -139,17 +224,19 @@ export async function readState(user) {
       const schoolDocs = await School.find({}).sort({ createdAt: -1 }).lean()
       const ids = schoolDocs.map((school) => school.appId)
       const counts = await schoolWorkspaceCounts(ids)
+      const salesLeadDocs = await SalesLead.find({}).sort({ updatedAt: -1 }).lean()
       return {
-        administrator: { email: user.email, name: user.name },
+        administrator: { email: user.email, name: user.name, founderName: user.founderName || '', founderSignature: user.founderSignature || '', founderSignaturePublicId: user.founderSignaturePublicId || '' },
         schools: schoolDocs.map((school) => schoolToApp(school, counts[school.appId])),
         // Platform Administrator intentionally receives no student/teacher/finance records.
         data: Object.fromEntries(ids.map((id) => [id, emptySchoolData()])),
+        salesLeads: salesLeadDocs.map(salesLeadToApp),
       }
     }
 
     const school = await School.findOne({ appId: user.schoolId }).lean()
     const source = await readWorkspaceData(user.schoolId)
-    const visible = user.role === 'Teacher' ? sanitizeTeacherView(source) : source
+    const visible = user.role === 'Teacher' ? sanitizeTeacherView(source, user.teacherId) : source
     return {
       administrator: { email: '', name: 'System Administrator' },
       schools: school ? [schoolToApp(school, {
@@ -157,6 +244,7 @@ export async function readState(user) {
         teacherCount: (source.teachers || []).filter((item) => item.status === 'Active').length,
       })] : [],
       data: school ? { [school.appId]: visible } : {},
+      salesLeads: [],
     }
   })
 }
@@ -180,6 +268,7 @@ async function ensureUser({ name, email, password, role, schoolId = null, teache
     if (password) {
       if (String(password).length < 8) throw new Error(`Password for ${normalized} must be at least 8 characters`)
       user.passwordHash = await bcrypt.hash(String(password), 12)
+      user.passwordVersion = Number(user.passwordVersion || 0) + 1
     }
   }
   await user.save()
@@ -230,7 +319,7 @@ const ADMIN_SCHOOL_COMPARE_FIELDS = [
   'principalSignature', 'principalSignaturePublicId', 'adminName', 'adminEmail', 'activeAcademicYear',
   'academicStartMonth', 'receiptPrefix', 'active', 'onboardingFee', 'onboardingPaid', 'onboardingPaidAt',
   'onboardingFreeDays', 'subscriptionPlan', 'studentLimit', 'subscriptionCycle', 'subscriptionFee', 'customTenureDays', 'accessStartsAt',
-  'accessEndsAt', 'privacyAcceptedAt', 'privacyVersion', 'subscriptionPayments',
+  'accessEndsAt', 'privacyAcceptedAt', 'privacyVersion', 'registeredAt', 'subscriptionPayments',
 ]
 
 function sameJson(a, b) { return JSON.stringify(a ?? null) === JSON.stringify(b ?? null) }
@@ -262,7 +351,22 @@ export async function writeState(user, incoming) {
   if (!incoming || !Array.isArray(incoming.schools) || typeof incoming.data !== 'object') throw new Error('Invalid EduFlow state')
 
   if (user.role === 'Administrator') {
-    // Administrator manages school tenants and School Admin access only.
+    // Administrator manages platform sales leads, receipt branding, school tenants and School Admin access only.
+    const incomingAdministrator = incoming.administrator || {}
+    const founderName = String(incomingAdministrator.founderName || '').trim()
+    const founderSignature = String(incomingAdministrator.founderSignature || '')
+    const founderSignaturePublicId = String(incomingAdministrator.founderSignaturePublicId || '')
+    if (founderName !== String(user.founderName || '') || founderSignature !== String(user.founderSignature || '') || founderSignaturePublicId !== String(user.founderSignaturePublicId || '')) {
+      await User.updateOne({ _id: user._id }, { $set: { founderName, founderSignature, founderSignaturePublicId } })
+      user.founderName = founderName
+      user.founderSignature = founderSignature
+      user.founderSignaturePublicId = founderSignaturePublicId
+      await cacheDelete('state:Administrator:platform')
+    }
+    if (Array.isArray(incoming.salesLeads)) {
+      await syncSalesLeads(incoming.salesLeads)
+      await cacheDelete('state:Administrator:platform')
+    }
     // Batch-load existing schools and only touch tenants whose configuration actually changed.
     const ids = incoming.schools.map((school) => school.id).filter(Boolean)
     const existingDocs = await School.find({ appId: { $in: ids } }).lean()
@@ -347,24 +451,10 @@ export async function writeState(user, incoming) {
   // Teachers can persist only their own attendance/marks and permitted audit/notification metadata.
   const current = await readWorkspaceData(schoolId)
 
-  const mergeTeacherOwned = (existing = [], proposed = [], ownerField = 'teacherId') => {
-    const proposedById = new Map(proposed.map((item) => [item.id, item]))
-    const result = existing.map((item) => {
-      if (item[ownerField] !== user.teacherId) return item
-      const replacement = proposedById.get(item.id)
-      return replacement && replacement[ownerField] === user.teacherId ? replacement : item
-    })
-    const existingIds = new Set(existing.map((item) => item.id))
-    for (const item of proposed) {
-      if (!existingIds.has(item.id) && item[ownerField] === user.teacherId) result.push(item)
-    }
-    return result
-  }
-
   const merged = {
     ...current,
-    attendance: mergeTeacherOwned(current.attendance, submitted.attendance, 'teacherId'),
-    marks: mergeTeacherOwned(current.marks, submitted.marks, 'teacherId'),
+    attendance: mergeTeacherOwned(current.attendance, submitted.attendance, user.teacherId, 'teacherId'),
+    marks: mergeTeacherOwned(current.marks, submitted.marks, user.teacherId, 'teacherId'),
     audit: submitted.audit || current.audit,
     notifications: submitted.notifications || current.notifications,
   }

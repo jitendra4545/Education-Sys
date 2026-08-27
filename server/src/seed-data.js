@@ -13,7 +13,7 @@ export function seedState() {
     { id: 'tea_arun', employeeId: 'T-102', name: 'Arun Patel', email: 'arun@northstar.demo', password: 'arun123', phone: '9823456789', joiningDate: '2023-04-15', subjects: ['Science'], assignedClasses: ['Grade 8-A', 'Grade 7-B'], salary: 35000, status: 'Active' },
     { id: 'tea_sonal', employeeId: 'T-103', name: 'Sonal Rao', email: 'sonal@northstar.demo', password: 'sonal123', phone: '9834567890', joiningDate: '2025-04-01', subjects: ['English'], assignedClasses: ['Grade 9-C'], salary: 30000, status: 'Active' },
   ]
-  return { administrator: { email: 'admin@eduflow.demo', password: 'admin123', name: 'EduFlow Administrator' }, schools: [school], data: { [schoolId]: {
+  return { administrator: { email: 'admin@eduflow.demo', password: 'admin123', name: 'EduFlow Administrator' }, schools: [school], salesLeads: [], data: { [schoolId]: {
     students, teachers,
     attendance: [{ id: 'att_1', academicYear: '2026-27', date: '2026-08-16', className: 'Grade 8', section: 'A', records: { stu_aarav: 'Present', stu_diya: 'Present' }, teacherId: 'tea_meera', teacherName: 'Meera Joshi', role: 'Teacher', createdAt: now - 3600000, updatedAt: now - 3600000 }],
     payments: [{ id: 'pay_1', receiptNo: 'NSA-0001', studentId: 'stu_aarav', installmentKey: '2026-04', installmentLabel: 'April 2026', amount: 1750, date: '2026-04-08', method: 'UPI', reference: 'UPI-0408', recordedBy: 'Priya Shah', createdAt: now - 86400000 * 100 }],

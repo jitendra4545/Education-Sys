@@ -21,7 +21,7 @@ export type BulkImportPreview = {
 const STUDENT_TEMPLATE_HEADERS = [
   'Admission No', 'Student Name', 'Date of Birth', 'Gender', 'Class', 'Section', 'Roll No',
   'Admission Date', 'Parent Name', 'Parent Phone', 'Parent Email', 'Address', 'Fee Plan',
-  'Annual Fee', 'Fee Start Month', 'Installment Mode', 'Custom Installment Amount', 'Status',
+  'Annual Fee', 'Admission Fee', 'Uses Transport', 'Vehicle Fee', 'Fee Start Month', 'Installment Mode', 'Custom Installment Amount', 'Status',
 ]
 const TEACHER_TEMPLATE_HEADERS = [
   'Employee ID', 'Teacher Name', 'Email', 'Temporary Password', 'Phone', 'Joining Date',
@@ -124,8 +124,12 @@ function parseStudents(rows: Record<string, unknown>[], school: School, issues: 
       return
     }
     const annualFee = numeric(rowValue(row, ['Annual Fee', 'Yearly Fee', 'Total Annual Fee']), 0)
-    if (annualFee < 0) {
-      issues.push({ level: 'Error', entity: 'Student', row: excelRow, message: `${admissionNo}: Annual Fee cannot be negative.` })
+    const admissionFee = numeric(rowValue(row, ['Admission Fee', 'One Time Admission Fee']), 0)
+    const vehicleFee = numeric(rowValue(row, ['Vehicle Fee', 'Transport Fee', 'Bus Fee']), 0)
+    const usesTransportText = asText(rowValue(row, ['Uses Transport', 'Uses Vehicle', 'Transport'])).toLowerCase()
+    const usesTransport = ['yes', 'y', 'true', '1'].includes(usesTransportText) || vehicleFee > 0
+    if (annualFee < 0 || admissionFee < 0 || vehicleFee < 0) {
+      issues.push({ level: 'Error', entity: 'Student', row: excelRow, message: `${admissionNo}: Fee amounts cannot be negative.` })
       return
     }
     const feeStartMonth = monthNumber(rowValue(row, ['Fee Start Month', 'Academic Start Month']), school.academicStartMonth)
@@ -147,6 +151,9 @@ function parseStudents(rows: Record<string, unknown>[], school: School, issues: 
       address: asText(rowValue(row, ['Address', 'Home Address'])),
       feePlan: normalizeFeePlan(rowValue(row, ['Fee Plan', 'Payment Plan', 'Fee Frequency'])),
       annualFee,
+      admissionFee,
+      usesTransport,
+      vehicleFee: usesTransport ? vehicleFee : 0,
       feeStartMonth,
       installmentMode,
       customInstallmentAmount,

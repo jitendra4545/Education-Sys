@@ -16,6 +16,8 @@ import { calendarRouter } from './routes/calendar.js'
 import { systemRouter } from './routes/system.js'
 import { ensureAdministrator } from './services/administrator-service.js'
 import { apiRateLimiter, loginAccountRateLimiter, loginIpRateLimiter, passwordResetRateLimiter } from './middleware/rate-limits.js'
+import { captureOperationalAlert, startHealthMonitoring } from './services/monitoring-service.js'
+import { startSubscriptionReminderScheduler } from './services/subscription-reminder-service.js'
 
 function createApp() {
   const app = express()
@@ -48,6 +50,7 @@ function createApp() {
   app.use('/api', apiRateLimiter())
   app.use('/api/auth/login', loginIpRateLimiter(), loginAccountRateLimiter())
   app.use('/api/auth/reset', passwordResetRateLimiter())
+  app.use('/api/auth/password-recovery', passwordResetRateLimiter())
 
   app.get('/api/health/live', (_req, res) => res.json({ ok: true, service: 'EduFlow API' }))
   app.get('/api/health/ready', (_req, res) => {
@@ -68,7 +71,8 @@ function createApp() {
   app.use((error, req, res, _next) => {
     req.log?.error({ err: error }, 'request failed')
     const status = error?.code === 11000 ? 409 : (error?.status || 500)
-    res.status(status).json({ message: status === 409 ? 'A record with the same unique value already exists' : (error.message || 'Server error') })
+    if (status >= 500) captureOperationalAlert(error, { key: `http:${req.method}:${req.path}:${status}`, area: 'http', method: req.method, path: req.path, status, requestId: req.id }).catch(() => undefined)
+    res.status(status).json({ code: error?.code || undefined, message: status === 409 ? 'A record with the same unique value already exists' : (error.message || 'Server error') })
   })
   return app
 }
@@ -79,6 +83,8 @@ async function bootstrap() {
   await ensureAdministrator()
 
   const app = createApp()
+  const stopHealthMonitoring = startHealthMonitoring()
+  const stopSubscriptionReminders = startSubscriptionReminderScheduler()
   const port = Number(process.env.PORT || 5000)
   const server = app.listen(port, () => console.log(`[EduFlow] API running on port ${port}`))
   server.keepAliveTimeout = Number(process.env.KEEP_ALIVE_TIMEOUT_MS || 65000)
@@ -91,6 +97,8 @@ async function bootstrap() {
     shuttingDown = true
     console.log(`[EduFlow] ${signal} received; shutting down gracefully`)
     server.close(async () => {
+      stopHealthMonitoring?.()
+      stopSubscriptionReminders?.()
       await closeRedis()
       await mongoose.disconnect()
       process.exit(0)
@@ -101,4 +109,18 @@ async function bootstrap() {
   process.on('SIGINT', () => shutdown('SIGINT'))
 }
 
-bootstrap().catch((error) => { console.error('[EduFlow] Failed to start', error); process.exit(1) })
+process.on('unhandledRejection', (reason) => {
+  const error = reason instanceof Error ? reason : new Error(String(reason))
+  console.error('[EduFlow] Unhandled rejection', error)
+  captureOperationalAlert(error, { key: 'process:unhandled-rejection', area: 'process' }).catch(() => undefined)
+})
+
+process.on('uncaughtExceptionMonitor', (error) => {
+  console.error('[EduFlow] Uncaught exception', error)
+  captureOperationalAlert(error, { key: 'process:uncaught-exception', area: 'process' }).catch(() => undefined)
+})
+
+bootstrap().catch((error) => {
+  console.error('[EduFlow] Failed to start', error)
+  captureOperationalAlert(error, { key: 'process:bootstrap-failure', area: 'bootstrap' }).finally(() => process.exit(1))
+})
