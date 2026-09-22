@@ -4,7 +4,7 @@ const schoolSchema = new mongoose.Schema({
   appId: { type: String, required: true, unique: true, index: true },
   name: { type: String, required: true, trim: true },
   code: { type: String, required: true, trim: true, uppercase: true, index: true },
-  institutionType: { type: String, enum: ['School', 'College', 'Institute', 'Coaching Centre', 'Other'], default: 'School' },
+  institutionType: { type: String, enum: ['School', 'College', 'Institute', 'Coaching Centre', 'Tuition Centre', 'Other'], default: 'School' },
   classLabel: { type: String, default: 'Class', trim: true },
   sectionLabel: { type: String, default: 'Section', trim: true },
   city: { type: String, default: '' },

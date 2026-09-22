@@ -92,13 +92,13 @@ export function mergeTeacherOwned(existing = [], proposed = [], teacherId, owner
 
 
 export function accessStateForSchoolRules(school, now = new Date()) {
-  if (!school) return { allowed: false, code: 'SCHOOL_NOT_FOUND', message: 'School account was not found.' }
-  if (!school.active) return { allowed: false, code: 'SCHOOL_SUSPENDED', message: 'This school account has been suspended. Please contact the EduPro Team.' }
+  if (!school) return { allowed: false, code: 'SCHOOL_NOT_FOUND', message: 'Institution account was not found.' }
+  if (!school.active) return { allowed: false, code: 'SCHOOL_SUSPENDED', message: 'This institution account has been suspended. Please contact the EduPro Team.' }
   if (!school.onboardingPaid) return { allowed: false, code: 'ONBOARDING_PAYMENT_REQUIRED', message: 'Onboarding payment is pending. Please contact the EduPro Team to complete onboarding and activate service.' }
   if (!school.accessEndsAt) return { allowed: false, code: 'SUBSCRIPTION_REQUIRED', message: 'No active subscription period is configured. Please contact the EduPro Team to activate service.' }
   const start = school.accessStartsAt ? new Date(`${school.accessStartsAt}T00:00:00`) : null
   const end = new Date(`${school.accessEndsAt}T23:59:59`)
-  if (start && !Number.isNaN(start.getTime()) && start.getTime() > now.getTime()) return { allowed: false, code: 'ACCESS_NOT_STARTED', message: `School access starts on ${school.accessStartsAt}.` }
+  if (start && !Number.isNaN(start.getTime()) && start.getTime() > now.getTime()) return { allowed: false, code: 'ACCESS_NOT_STARTED', message: `Institution access starts on ${school.accessStartsAt}.` }
   if (Number.isNaN(end.getTime()) || end.getTime() < now.getTime()) return { allowed: false, code: 'SUBSCRIPTION_EXPIRED', message: `Your EduFlow subscription expired on ${school.accessEndsAt}. Please contact the EduPro Team to renew service.` }
-  return { allowed: true, code: 'ACTIVE', message: 'School access is active.' }
+  return { allowed: true, code: 'ACTIVE', message: 'Institution access is active.' }
 }

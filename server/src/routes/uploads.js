@@ -52,7 +52,7 @@ uploadsRouter.delete('/', async (req, res, next) => {
     if (!cloudinaryConfigured()) return res.status(503).json({ message: 'Cloudinary is not configured on the server' })
     configureCloudinary()
     const resourceType = req.body?.resourceType === 'raw' ? 'raw' : 'image'
-    if (req.user.role === 'School Admin' && !publicId.startsWith(`eduflow/${req.user.schoolId}/`)) return res.status(403).json({ message: 'Cannot delete a file outside this school' })
+    if (req.user.role === 'School Admin' && !publicId.startsWith(`eduflow/${req.user.schoolId}/`)) return res.status(403).json({ message: 'Cannot delete a file outside this institution' })
     await cloudinary.uploader.destroy(publicId, { resource_type: resourceType, invalidate: true })
     res.json({ message: 'File removed' })
   } catch (error) { next(error) }

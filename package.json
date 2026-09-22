@@ -10,7 +10,7 @@
     "seed:sample": "npm run seed:sample --prefix server",
     "start:api": "npm run start --prefix server",
     "migrate:workspaces": "npm run migrate:workspaces --prefix server",
-    "test": "npm --prefix server test",
+    "test": "npm --prefix server test && npm --prefix frontend test",
     "verify": "npm run test && npm run build"
   },
   "devDependencies": {

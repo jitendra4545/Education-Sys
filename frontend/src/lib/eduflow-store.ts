@@ -1,5 +1,7 @@
+import { normalizeSubjectData } from './subjects'
+
 export type Role = 'Administrator' | 'School Admin' | 'Teacher'
-export type Section = 'Overview' | 'Schools' | 'Sales CRM' | 'Students' | 'Teachers' | 'Attendance' | 'Timetable' | 'Calendar' | 'Fees' | 'Analytics' | 'Academics' | 'Reports' | 'History' | 'Audit'
+export type Section = 'Overview' | 'Schools' | 'Sales CRM' | 'Students' | 'Teachers' | 'Attendance' | 'Timetable' | 'Calendar' | 'Fees' | 'Fee Follow-ups' | 'Analytics' | 'Academics' | 'Notices' | 'Reports' | 'History' | 'Audit'
 export type FeePlan = 'Monthly' | 'Half-Yearly' | 'Yearly'
 export type AttendanceStatus = 'Present' | 'Absent' | 'Late' | 'Leave'
 export type SalesStage = 'LEAD' | 'CONTACTED' | 'MEETING SCHEDULED' | 'DEMO COMPLETED' | 'TRIAL' | 'FOLLOW-UP' | 'WON' | 'LOST' | 'RENEWAL'
@@ -25,7 +27,7 @@ export type SalesLead = {
 
 export type SubscriptionCycle = 'Monthly' | 'Quarterly' | 'Half-Yearly' | 'Yearly' | 'Custom'
 export type SubscriptionPlan = 'Starter' | 'Growth' | 'Pro' | 'Custom'
-export type InstitutionType = 'School' | 'College' | 'Institute' | 'Coaching Centre' | 'Other'
+export type InstitutionType = 'School' | 'College' | 'Institute' | 'Coaching Centre' | 'Tuition Centre' | 'Other'
 export type SubscriptionPayment = {
   id: string
   type: 'Onboarding' | 'Subscription'
@@ -162,6 +164,8 @@ export type Exam = {
   startDate?: string
   endDate?: string
   status: 'Draft' | 'Published'
+  subjects?: string[]
+  classSections?: string[]
 }
 
 export type MarkRecord = {
@@ -204,20 +208,31 @@ export type SalaryPayment = {
 
 export type AuditEvent = { id: string; user: string; role: Role; action: string; entity: string; entityId?: string; time: number }
 export type NotificationItem = { id: string; title: string; detail: string; section: Section; read: boolean; createdAt: number }
-export type CalendarEvent = { id: string; schoolId?: string; title: string; description: string; type: 'Holiday' | 'Event' | 'Exam' | 'Meeting' | 'Reminder'; startDate: string; endDate: string; allDay: boolean; visibility: 'All' | 'School'; createdBy: string; createdByRole: Role }
+export type Notice = { id: string; title: string; message: string; audience: 'All staff' | 'Teachers' | 'Selected teachers'; teacherIds: string[]; priority: 'Normal' | 'Important' | 'Urgent'; publishAt: string; expiresAt?: string; requiresAcknowledgement: boolean; createdBy: string; createdAt: number; acknowledgements: Array<{ teacherId: string; userName: string; at: number }> }
+export type CalendarEvent = { isDefault?: boolean; source?: 'sunday' | 'national' | 'calendarific'; id: string; schoolId?: string; title: string; description: string; type: 'Holiday' | 'Event' | 'Exam' | 'Meeting' | 'Reminder'; startDate: string; endDate: string; allDay: boolean; visibility: 'All' | 'School'; createdBy: string; createdByRole: Role }
 
+export type FeeFollowUp = {
+  id: string; studentId: string; installmentKey: string; academicYear: string;
+  outcome: 'Contacted' | 'No response' | 'Promised payment' | 'Closed';
+  note: string; nextFollowUp: string; promisedDate: string; assignedTo: string;
+  recordedBy: string; createdAt: number;
+}
 export type SchoolData = {
+  attendanceDrafts?: AttendanceSession[]
+  feeFollowUps?: FeeFollowUp[]
   students: Student[]
   teachers: Teacher[]
   attendance: AttendanceSession[]
   payments: Payment[]
   exams: Exam[]
   subjects: Record<string, string[]>
+  subjectCatalog?: string[]
   marks: MarkRecord[]
   salaries: SalaryPayment[]
   timetable: TimetableEntry[]
   audit: AuditEvent[]
   notifications: NotificationItem[]
+  notices?: Notice[]
 }
 
 export type EduFlowDB = {
@@ -363,7 +378,7 @@ export function seedDb(): EduFlowDB {
 }
 
 export function emptySchoolData(): SchoolData {
-  return { students: [], teachers: [], attendance: [], payments: [], exams: [], subjects: {}, marks: [], salaries: [], timetable: [], audit: [], notifications: [] }
+  return { attendanceDrafts: [], feeFollowUps: [], students: [], teachers: [], attendance: [], payments: [], exams: [], subjects: {}, subjectCatalog: [], marks: [], salaries: [], timetable: [], audit: [], notifications: [], notices: [] }
 }
 
 export function normalizeDb(input: EduFlowDB): EduFlowDB {
@@ -381,7 +396,7 @@ export function normalizeDb(input: EduFlowDB): EduFlowDB {
       customTenureDays: Number(school.customTenureDays || 30),
       subscriptionPayments: school.subscriptionPayments || [],
     })),
-    data: Object.fromEntries(Object.entries(input?.data || {}).map(([schoolId, data]) => [schoolId, { ...data, timetable: data.timetable || [], students: (data.students || []).map((student) => ({ ...student, admissionFee: Number(student.admissionFee || 0), vehicleFee: Number(student.vehicleFee || 0), usesTransport: Boolean(student.usesTransport) })) }])),
+    data: Object.fromEntries(Object.entries(input?.data || {}).map(([schoolId, data]) => [schoolId, normalizeSubjectData({ ...data, attendanceDrafts: data.attendanceDrafts || [], feeFollowUps: data.feeFollowUps || [], notices: data.notices || [], subjectCatalog: data.subjectCatalog || [], timetable: data.timetable || [], students: (data.students || []).map((student) => ({ ...student, admissionFee: Number(student.admissionFee || 0), vehicleFee: Number(student.vehicleFee || 0), usesTransport: Boolean(student.usesTransport) })) })])),
     salesLeads: (input?.salesLeads || []).map((lead) => ({ ...lead, estimatedStudents: Number(lead.estimatedStudents || 0), lostReason: lead.lostReason || '', notes: lead.notes || '', nextFollowUp: lead.nextFollowUp || '', source: lead.source || 'Direct visit', createdAt: Number(lead.createdAt || Date.now()), updatedAt: Number(lead.updatedAt || Date.now()) })),
   }
 }

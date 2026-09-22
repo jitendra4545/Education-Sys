@@ -10,3 +10,7 @@ server/.env
 coverage/
 
 *.tsbuildinfo
+
+.vercel
+.env*
+.env

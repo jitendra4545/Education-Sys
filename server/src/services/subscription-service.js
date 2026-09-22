@@ -20,7 +20,7 @@ export function subscriptionBlockedPayload(school, access) {
   return {
     code: access.code,
     message: access.message,
-    schoolName: school?.name || 'School',
+    schoolName: school?.name || 'Institution',
     accessStartsAt: school?.accessStartsAt || null,
     accessEndsAt: school?.accessEndsAt || null,
     onboardingFee: Number(school?.onboardingFee || 0),

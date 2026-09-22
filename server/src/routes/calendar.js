@@ -4,6 +4,8 @@ import { writeRateLimiter } from '../middleware/rate-limits.js'
 import { CalendarEvent } from '../models/CalendarEvent.js'
 import { cacheDeletePrefix, cacheRemember } from '../services/cache-service.js'
 
+import { defaultCalendarEvents, holidayRange, mergeCalendarEvents } from '../services/holiday-service.js'
+
 export const calendarRouter = express.Router()
 calendarRouter.use(authRequired, requireActiveSchool)
 
@@ -27,6 +29,7 @@ calendarRouter.get('/', async (req, res, next) => {
   try {
     const from = String(req.query.from || '')
     const to = String(req.query.to || '')
+    try { holidayRange(from, to) } catch (error) { return res.status(400).json({ message: error.message }) }
     const events = await cacheRemember(calendarCacheKey(req, from, to), Number(process.env.CALENDAR_CACHE_TTL_SECONDS || 60), async () => {
       const base = req.user.role === 'Administrator'
         ? {}
@@ -39,14 +42,16 @@ calendarRouter.get('/', async (req, res, next) => {
       return rows.map((item) => ({ id: item.appId, schoolId: item.schoolId || undefined, title: item.title, description: item.description, type: item.type, startDate: item.startDate, endDate: item.endDate, allDay: item.allDay, visibility: item.visibility, createdBy: item.createdBy, createdByRole: item.createdByRole }))
     })
     res.set('Cache-Control', 'private, no-cache')
-    res.json({ events })
+    const defaults = await defaultCalendarEvents(from, to)
+    res.json({ events: mergeCalendarEvents(events, defaults.events), holidayStatus: defaults.holidayStatus })
   } catch (error) { next(error) }
 })
 
 calendarRouter.post('/', writeRateLimiter(), async (req, res, next) => {
   try {
-    if (!['Administrator', 'School Admin'].includes(req.user.role)) return res.status(403).json({ message: 'Only Administrator or School Admin can create calendar events' })
+    if (!['Administrator', 'School Admin'].includes(req.user.role)) return res.status(403).json({ message: 'Only Administrator or Institution Admin can create calendar events' })
     const body = req.body || {}
+    if (String(body.id || '').startsWith('default:')) return res.status(400).json({ message: 'This event identifier is reserved for automatic holidays' })
     if (!body.title || !body.startDate || !body.endDate) return res.status(400).json({ message: 'Title, start date and end date are required' })
     if (body.endDate < body.startDate) return res.status(400).json({ message: 'End date cannot be before start date' })
     const schoolId = req.user.role === 'Administrator' ? (body.schoolId || null) : req.user.schoolId
@@ -71,6 +76,7 @@ calendarRouter.post('/', writeRateLimiter(), async (req, res, next) => {
 
 calendarRouter.put('/:id', writeRateLimiter(), async (req, res, next) => {
   try {
+    if (req.params.id.startsWith('default:')) return res.status(403).json({ message: 'Default holidays are read-only. Add an institution event for additional notes.' })
     if (!['Administrator', 'School Admin'].includes(req.user.role)) return res.status(403).json({ message: 'Permission denied' })
     const existing = await CalendarEvent.findOne({ appId: req.params.id })
     if (!existing) return res.status(404).json({ message: 'Calendar event not found' })
@@ -86,6 +92,7 @@ calendarRouter.put('/:id', writeRateLimiter(), async (req, res, next) => {
 
 calendarRouter.delete('/:id', writeRateLimiter(), async (req, res, next) => {
   try {
+    if (req.params.id.startsWith('default:')) return res.status(403).json({ message: 'Default holidays are read-only. Add an institution event for additional notes.' })
     if (!['Administrator', 'School Admin'].includes(req.user.role)) return res.status(403).json({ message: 'Permission denied' })
     const existing = await CalendarEvent.findOne({ appId: req.params.id })
     if (!existing) return res.status(404).json({ message: 'Calendar event not found' })

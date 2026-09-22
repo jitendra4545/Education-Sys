@@ -1,14 +1,16 @@
+import { validateDailyWork, removeSubmittedDrafts } from '../domain/daily-work-rules.js'
 import bcrypt from 'bcryptjs'
 import { School } from '../models/School.js'
 import { User } from '../models/User.js'
 import { SalesLead } from '../models/SalesLead.js'
 import { validateSalesLead } from '../domain/sales-rules.js'
-import { cacheDelete, cacheRemember } from './cache-service.js'
+import { cacheDelete, cacheDeletePrefix, cacheRemember } from './cache-service.js'
 import { ensureWorkspace, readWorkspaceData, schoolWorkspaceCounts, writeWorkspaceData } from './workspace-store.js'
 import { invalidateSchoolAccessCache } from './subscription-service.js'
 import { mergeTeacherOwned, timetableConflict, validateOptionalFees, validateTimetableEntry } from '../domain/production-rules.js'
+import { mergeTeacherNoticeAcknowledgements, normalizeSubjectWorkspace } from '../domain/subject-rules.js'
 
-export const emptySchoolData = () => ({ students: [], teachers: [], attendance: [], payments: [], exams: [], subjects: {}, marks: [], salaries: [], timetable: [], audit: [], notifications: [] })
+export const emptySchoolData = () => ({ attendanceDrafts: [], feeFollowUps: [], students: [], teachers: [], attendance: [], payments: [], exams: [], subjects: {}, subjectCatalog: [], marks: [], salaries: [], timetable: [], audit: [], notifications: [], notices: [] })
 
 function salesLeadToApp(doc) {
   return {
@@ -138,25 +140,30 @@ function sanitizeWorkspaceForStorage(data) {
   }
 }
 
-function sanitizeTeacherView(source, teacherId) {
+export function sanitizeTeacherView(source, teacherId) {
+  const teacher = (source.teachers || []).find(item => item.id === teacherId)
   return {
     ...source,
     students: (source.students || []).map((student) => ({ ...student, annualFee: 0, customInstallmentAmount: 0, admissionFee: 0, vehicleFee: 0 })),
     teachers: (source.teachers || []).map((teacher) => ({ ...teacher, salary: 0, password: '' })),
     payments: [],
+    feeFollowUps: [],
+    attendanceDrafts: (source.attendanceDrafts || []).filter(item => item.teacherId === teacherId),
     salaries: [],
     timetable: (source.timetable || []).filter((item) => item.teacherId === teacherId),
-    audit: (source.audit || []).filter((item) => !['Payment', 'Salary'].includes(item.entity)),
-    notifications: (source.notifications || []).filter((item) => item.section !== 'Fees'),
+    audit: (source.audit || []).filter((item) => !['Payment', 'Salary', 'FeeFollowUp'].includes(item.entity)),
+    notifications: (source.notifications || []).filter((item) => !['Fees', 'Fee Follow-ups'].includes(item.section)),
+    notices: (source.notices || []).filter((notice) => notice.audience !== 'Selected teachers' || (notice.teacherIds || []).includes(teacherId)),
   }
 }
 
 function validateWorkspaceData(data, studentLimit = Number.POSITIVE_INFINITY) {
+  validateDailyWork(data)
   const students = Array.isArray(data?.students) ? data.students : []
   const teachers = Array.isArray(data?.teachers) ? data.teachers : []
   const activeStudentCount = students.filter((student) => student.status !== 'Archived').length
   if (Number.isFinite(studentLimit) && activeStudentCount > studentLimit) {
-    const error = new Error(`Student limit exceeded: this school plan supports up to ${studentLimit} active students`)
+    const error = new Error(`Student limit exceeded: this institution plan supports up to ${studentLimit} active students`)
     error.status = 403
     error.code = 'STUDENT_LIMIT_EXCEEDED'
     throw error
@@ -196,12 +203,12 @@ function validateWorkspaceData(data, studentLimit = Number.POSITIVE_INFINITY) {
 
 function stateCacheKey(user) {
   if (user.role === 'Administrator') return 'state:Administrator:platform'
-  return `state:${user.role}:${user.schoolId}`
+  return `state:${user.role}:${user.schoolId}${user.role === 'Teacher' ? `:${user.teacherId}` : ''}`
 }
 
 async function invalidateStateCaches(schoolId) {
   await cacheDelete('state:Administrator:platform')
-  if (schoolId) await cacheDelete(`state:School Admin:${schoolId}`, `state:Teacher:${schoolId}`)
+  if (schoolId) { await cacheDelete(`state:School Admin:${schoolId}`, `state:Teacher:${schoolId}`); await cacheDeletePrefix(`state:Teacher:${schoolId}:`) }
 }
 
 export function readRestrictedState(user, school) {
@@ -253,7 +260,7 @@ async function ensureUser({ name, email, password, role, schoolId = null, teache
   const normalized = String(email || '').trim().toLowerCase()
   if (!normalized) throw new Error(`${role} email is required`)
   let user = await User.findOne({ email: normalized })
-  if (user && schoolId && user.schoolId && user.schoolId !== schoolId) throw new Error(`Email ${normalized} is already assigned to another school`)
+  if (user && schoolId && user.schoolId && user.schoolId !== schoolId) throw new Error(`Email ${normalized} is already assigned to another institution`)
   if (user && user.role !== role) throw new Error(`Email ${normalized} is already assigned to a ${user.role} account`)
 
   if (!user) {
@@ -375,7 +382,7 @@ export async function writeState(user, incoming) {
     for (const appSchool of incoming.schools) {
       const existing = existingById.get(appSchool.id)
       if (!existing && (!appSchool.adminPassword || String(appSchool.adminPassword).length < 8)) {
-        throw new Error(`A temporary School Admin password is required for ${appSchool.name}`)
+        throw new Error(`A temporary Institution Admin password is required for ${appSchool.name}`)
       }
       if (!administratorSchoolChanged(existing, appSchool)) continue
 
@@ -404,13 +411,13 @@ export async function writeState(user, incoming) {
 
   const schoolId = user.schoolId
   const appSchool = incoming.schools.find((school) => school.id === schoolId)
-  if (!appSchool) throw new Error('School workspace missing from state')
-  const submitted = incoming.data[schoolId]
-  if (!submitted) throw new Error('School data missing from state')
+  if (!appSchool) throw new Error('Institution workspace missing from state')
+  const submitted = normalizeSubjectWorkspace(incoming.data[schoolId])
+  if (!submitted) throw new Error('Institution data missing from state')
 
   if (user.role === 'School Admin') {
     const currentSchool = await School.findOne({ appId: schoolId }).lean()
-    if (!currentSchool) throw new Error('School not found')
+    if (!currentSchool) throw new Error('Institution not found')
     validateWorkspaceData(submitted, Number(currentSchool.studentLimit || 500))
     // Subscription, tenant activation, school code and School Admin identity are Administrator-owned fields.
     const safeSchoolUpdate = {
@@ -440,7 +447,7 @@ export async function writeState(user, incoming) {
       await invalidateSchoolAccessCache(schoolId)
     }
     if (teacherAccountsChanged) await syncUsersForSchool(safeSchoolUpdate, submitted)
-    const stored = sanitizeWorkspaceForStorage(submitted)
+    const stored = sanitizeWorkspaceForStorage({ ...submitted, attendanceDrafts: submitted.attendanceDrafts ?? currentData.attendanceDrafts ?? [], feeFollowUps: submitted.feeFollowUps ?? currentData.feeFollowUps ?? [], notices: submitted.notices ?? currentData.notices ?? [] })
     await writeWorkspaceData(schoolId, stored)
     await invalidateStateCaches(schoolId)
     return readState(user)
@@ -450,14 +457,19 @@ export async function writeState(user, incoming) {
 
   // Teachers can persist only their own attendance/marks and permitted audit/notification metadata.
   const current = await readWorkspaceData(schoolId)
+  const teacher = (current.teachers || []).find(item => item.id === user.teacherId)
 
   const merged = {
     ...current,
+    attendanceDrafts: mergeTeacherOwned(current.attendanceDrafts || [], submitted.attendanceDrafts || [], user.teacherId, 'teacherId'),
     attendance: mergeTeacherOwned(current.attendance, submitted.attendance, user.teacherId, 'teacherId'),
     marks: mergeTeacherOwned(current.marks, submitted.marks, user.teacherId, 'teacherId'),
-    audit: submitted.audit || current.audit,
-    notifications: submitted.notifications || current.notifications,
+    notices: mergeTeacherNoticeAcknowledgements(current.notices || [], submitted.notices || [], teacher),
+    audit: [...(current.audit || []).filter(item=>['Payment','Salary','FeeFollowUp'].includes(item.entity)), ...(submitted.audit || current.audit || []).filter(item=>!['Payment','Salary','FeeFollowUp'].includes(item.entity))],
+    notifications: [...(current.notifications || []).filter(item=>['Fees','Fee Follow-ups'].includes(item.section)), ...(submitted.notifications || current.notifications || []).filter(item=>!['Fees','Fee Follow-ups'].includes(item.section))],
   }
+  validateDailyWork(merged, { draftsOnly: true })
+  merged.attendanceDrafts = removeSubmittedDrafts(merged)
   await writeWorkspaceData(schoolId, sanitizeWorkspaceForStorage(merged))
   await invalidateStateCaches(schoolId)
   return readState(user)

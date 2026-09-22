@@ -8,7 +8,7 @@ let reminderTimer = null
 function reminderCopy(school, days) {
   return {
     subject: `EduPro subscription expires in ${days} day${days === 1 ? '' : 's'}`,
-    text: `Hello ${school.adminName || 'School Admin'},\n\nYour EduPro subscription for ${school.name} expires in ${days} day${days === 1 ? '' : 's'} on ${school.accessEndsAt}. Please contact the EduPro Team to renew service and avoid interruption.\n\nSupport: ${process.env.SUPPORT_PHONE || '+91 90000 00000'}`,
+    text: `Hello ${school.adminName || 'Institution Admin'},\n\nYour EduPro subscription for ${school.name} expires in ${days} day${days === 1 ? '' : 's'} on ${school.accessEndsAt}. Please contact the EduPro Team to renew service and avoid interruption.\n\nSupport: ${process.env.SUPPORT_PHONE || '+91 90000 00000'}`,
   }
 }
 

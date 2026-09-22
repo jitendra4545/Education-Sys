@@ -21,7 +21,7 @@ authRouter.post('/login', async (req, res, next) => {
       return res.status(401).json({ code: 'INVALID_CREDENTIALS', message: 'Invalid email or password. Check the account email and try again.' })
     }
     if (!user.active) {
-      return res.status(403).json({ code: 'ACCOUNT_INACTIVE', message: 'This account is inactive. Contact your School Administrator or the EduPro Team.' })
+      return res.status(403).json({ code: 'ACCOUNT_INACTIVE', message: 'This account is inactive. Contact your Institution Administrator or the EduPro Team.' })
     }
     const passwordMatches = await bcrypt.compare(String(password), user.passwordHash)
     if (!passwordMatches) {

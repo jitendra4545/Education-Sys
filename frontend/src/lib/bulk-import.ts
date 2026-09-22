@@ -269,7 +269,7 @@ export function downloadBulkImportWorkbookTemplate(school: School) {
   const teacherSheet = XLSX.utils.aoa_to_sheet([TEACHER_TEMPLATE_HEADERS, teacherExample])
   const instructionSheet = XLSX.utils.aoa_to_sheet([
     ['EduFlow Bulk Onboarding Template'],
-    ['Use this workbook to migrate an existing school into EduFlow. Keep the Students and Teachers sheet names and header row.'],
+    ['Use this workbook to migrate an existing institution into EduFlow. Keep the Students and Teachers sheet names and header row.'],
     ['Students', 'Required: Admission No, Student Name, Class, Section. Annual Fee is flexible and can be different for every student.'],
     ['Teachers', 'Required: Employee ID, Teacher Name, Email. Leave Temporary Password blank and EduFlow will generate one during import.'],
     ['Lists', 'Separate multiple Subjects or Assigned Classes with semicolons, e.g. Mathematics; Science.'],

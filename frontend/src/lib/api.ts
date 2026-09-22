@@ -120,7 +120,7 @@ function activityLabel(path: string, method: string) {
   if (path.includes('/calendar') && upper === 'POST') return 'Creating calendar event'
   if (path.includes('/calendar') && upper === 'PUT') return 'Updating calendar event'
   if (path.includes('/calendar') && upper === 'DELETE') return 'Deleting calendar event'
-  if (path === '/state' && upper === 'GET') return 'Loading school data'
+  if (path === '/state' && upper === 'GET') return 'Loading institution data'
   if (path === '/state' && upper === 'PUT') return 'Saving changes'
   if (path.includes('/health')) return 'Checking service status'
   if (upper === 'GET') return 'Loading data'
@@ -242,7 +242,7 @@ export const api = {
   saveState: (db: EduFlowDB) => request<{ db: EduFlowDB }>('/state', { method: 'PUT', body: JSON.stringify({ db }) }),
   uploadFile: (file: File, purpose = 'documents') => uploadRequest(file, purpose),
   deleteFile: (publicId: string, resourceType: 'image' | 'raw' = 'image') => request<{ message: string }>('/uploads', { method: 'DELETE', body: JSON.stringify({ publicId, resourceType }) }),
-  calendar: (from?: string, to?: string) => request<{ events: CalendarEvent[] }>(`/calendar${from || to ? `?from=${encodeURIComponent(from || '')}&to=${encodeURIComponent(to || '')}` : ''}`),
+  calendar: (from?: string, to?: string) => request<{ events: CalendarEvent[]; holidayStatus?: 'built-in' | 'synced' | 'unavailable' }>(`/calendar${from || to ? `?from=${encodeURIComponent(from || '')}&to=${encodeURIComponent(to || '')}` : ''}`),
   createCalendarEvent: (event: Partial<CalendarEvent>) => request<{ event: CalendarEvent }>('/calendar', { method: 'POST', body: JSON.stringify(event) }),
   updateCalendarEvent: (id: string, event: Partial<CalendarEvent>) => request<{ message: string }>(`/calendar/${id}`, { method: 'PUT', body: JSON.stringify(event) }),
   deleteCalendarEvent: (id: string) => request<{ message: string }>(`/calendar/${id}`, { method: 'DELETE' }),
