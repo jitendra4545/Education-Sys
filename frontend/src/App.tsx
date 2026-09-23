@@ -11,7 +11,7 @@ import {
   Activity, Clock3, BarChart3, Bell, BookOpen, CalendarCheck, CalendarDays, ChevronDown,
   Download, Edit3, Eye, FileText, GraduationCap, LayoutDashboard, LogOut, Menu,
   Plus, Printer, RefreshCw, Search, Settings, Share2, ShieldCheck, Sparkles,
-  Trash2, Upload, Users, WalletCards, Wifi, X,
+  Trash2, Upload, Users, WalletCards, Wifi, X, Moon, Sun,
 } from 'lucide-react'
 import {
   type AttendanceStatus, type CalendarEvent, type EduFlowDB, type Exam, type FeeInstallment, type MarkRecord,
@@ -84,9 +84,27 @@ function platformBranding(administrator?: EduFlowDB['administrator']) {
   return { schoolName: PUBLIC_BRAND, address: EDUPRO_BUSINESS_ADDRESS, logo: EDUPRO_LOGO || undefined, principalName: administrator?.founderName || EDUPRO_FOUNDER_NAME || administrator?.name || 'EduPro Founder', principalSignature: administrator?.founderSignature || EDUPRO_FOUNDER_SIGNATURE || undefined }
 }
 
+type ThemeMode = 'light' | 'dark'
+
+function getInitialTheme(): ThemeMode {
+  if (typeof window === 'undefined') return 'light'
+  try {
+    const stored = window.localStorage.getItem('edupro-theme')
+    if (stored === 'light' || stored === 'dark') return stored
+  } catch { /* local storage can be unavailable in private contexts */ }
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
 export default function App() {
   const dispatch = useDispatch<AppDispatch>()
   const { db, session, booted: ready, busy, apiConnected, error } = useSelector((state: RootState) => state.eduflow)
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme)
+  const toggleTheme = () => setTheme((current) => current === 'dark' ? 'light' : 'dark')
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.documentElement.style.colorScheme = theme
+    try { window.localStorage.setItem('edupro-theme', theme) } catch { /* ignore storage failures */ }
+  }, [theme])
   const [active, setActive] = useState<Section>('Overview')
   const [recordVersion, setRecordVersion] = useState(0)
   const [recordTarget, setRecordTarget] = useState<RecordTarget | null>(null)
@@ -301,7 +319,7 @@ export default function App() {
 
 
   if (!ready) return <div className="boot-screen"><div className="brand-mark"><GraduationCap size={22} /></div><b>Loading EduPro…</b></div>
-  if (!session) return <LoginScreen onLogin={login} onRequestOtp={requestPasswordOtp} onConfirmReset={confirmPasswordReset} notify={notify} busy={busy} loginDialog={loginDialog} clearLoginDialog={() => setLoginDialog(null)} />
+  if (!session) return <LoginScreen onLogin={login} onRequestOtp={requestPasswordOtp} onConfirmReset={confirmPasswordReset} notify={notify} busy={busy} loginDialog={loginDialog} clearLoginDialog={() => setLoginDialog(null)} theme={theme} toggleTheme={toggleTheme} />
   if (!apiConnected && error && db.schools.length === 0 && Object.keys(db.data).length === 0) return <ServiceUnavailableScreen message={error} retry={() => dispatch(bootstrapApp())} logout={() => setSession(null)} />
 
   const school = session.schoolId ? db.schools.find((item) => item.id === session.schoolId) : undefined
@@ -340,6 +358,7 @@ export default function App() {
       <div className="sidebar-bottom">
         <button className="nav-item" onClick={() => setModal('settings')}><Settings size={18} />Settings</button>
         <button className="nav-item" onClick={() => setModal('privacy')}><ShieldCheck size={18} />Privacy</button>
+        <button className="nav-item sidebar-theme-toggle" onClick={toggleTheme}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
         <button className="sync sync-click" onClick={() => setModal('connection')}><Wifi size={15} /><div><b>{online && apiConnected ? 'Online service' : 'Connection required'}</b><span>{!online ? 'Internet connection required' : apiConnected ? 'Backend connected · live data' : 'Server connection unavailable'}</span></div></button>
         <div className="profile"><div className="avatar avatar-indigo">{initials(session.name)}</div><div><b>{session.name}</b><span>{roleLabel(session.role)}</span></div><button className="profile-logout" title="Logout" onClick={() => setSession(null)}><LogOut size={16} /></button></div>
       </div>
@@ -351,6 +370,7 @@ export default function App() {
         <div className="crumb">{workspace} <span>/</span> <b>{sectionTitle(safeActive)}</b></div>
         <div className="actions">
           <button className="icon-button" title="Search" onClick={() => setModal('search')}><Search size={18} /></button>
+          <button className="icon-button theme-toggle" title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} onClick={toggleTheme}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
           <button className="icon-button notification-button" title="Notifications" onClick={() => setModal('notifications')}><Bell size={18} />{unread > 0 && <i>{unread}</i>}</button>
           <div className="role"><span>Signed in as</span><select value={session.role} disabled><option value={session.role}>{roleLabel(session.role)}</option></select></div>
           <div className="avatar avatar-indigo">{initials(session.name)}</div>
@@ -358,7 +378,7 @@ export default function App() {
       </header>
       <div className="page">
         <div className="heading">
-          <div><p className="eyebrow">{safeActive === 'Overview' ? new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : workspace}</p><h1>{safeActive === 'Overview' ? `Welcome back, ${session.name.split(' ')[0]}` : sectionTitle(safeActive)}</h1><p className="sub">{safeActive === 'Overview' ? roleSubtitle(session.role) : `Manage ${sectionTitle(safeActive).toLowerCase()} with connected records.`}</p></div>
+          <div><p className="eyebrow">{safeActive === 'Overview' ? new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : workspace}</p><h1>{safeActive === 'Overview' ? `Welcome back, ${session.name.split(' ')[0]}` : sectionTitle(safeActive)}</h1><p className="sub">{safeActive === 'Overview' ? roleSubtitle(session.role) : `Manage ${sectionTitle(safeActive).toLowerCase()} with connected records.`}</p>{safeActive === 'Overview' && <div className="home-tagline"><Sparkles size={14} /><span><b>Simpler operations.</b> Brighter futures.</span></div>}</div>
           <div className="heading-buttons"><button className="button secondary" onClick={() => setModal('install')}><Plus size={16} />Install app</button></div>
         </div>
         {school && session.role !== 'Administrator' && <SubscriptionRenewalBanner school={school} supportPhone={session.schoolSupportPhone || DEFAULT_SUPPORT_PHONE} />}
@@ -380,11 +400,43 @@ export default function App() {
   </main>
 }
 
-function LoginScreen({ onLogin, onRequestOtp, onConfirmReset, notify, busy, loginDialog, clearLoginDialog }: { onLogin: (email: string, password: string) => Promise<void>; onRequestOtp: (email: string) => Promise<boolean>; onConfirmReset: (email: string, otp: string, password: string) => Promise<boolean>; notify: (message: string) => void; busy: boolean; loginDialog: { title: string; message: string } | null; clearLoginDialog: () => void }) {
+function LoginScreen({ onLogin, onRequestOtp, onConfirmReset, notify, busy, loginDialog, clearLoginDialog, theme, toggleTheme }: { onLogin: (email: string, password: string) => Promise<void>; onRequestOtp: (email: string) => Promise<boolean>; onConfirmReset: (email: string, otp: string, password: string) => Promise<boolean>; notify: (message: string) => void; busy: boolean; loginDialog: { title: string; message: string } | null; clearLoginDialog: () => void; theme: ThemeMode; toggleTheme: () => void }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [resetOpen, setResetOpen] = useState(false)
   const [privacyOpen, setPrivacyOpen] = useState(false)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+
+  useEffect(() => {
+    document.documentElement.classList.add('edupro-public-page')
+    document.body.classList.add('edupro-public-page')
+
+    const revealTargets = Array.from(document.querySelectorAll<HTMLElement>('.public-section, .public-contact, .public-signin-section, .public-trust-row'))
+    revealTargets.forEach((node) => node.classList.add('public-reveal'))
+
+    let observer: IntersectionObserver | null = null
+    if ('IntersectionObserver' in window) {
+      observer = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible')
+            observer?.unobserve(entry.target)
+          }
+        })
+      }, { threshold: 0.1, rootMargin: '0px 0px -70px 0px' })
+      revealTargets.forEach((node) => observer?.observe(node))
+    } else {
+      revealTargets.forEach((node) => node.classList.add('is-visible'))
+    }
+
+    return () => {
+      observer?.disconnect()
+      document.documentElement.classList.remove('edupro-public-page')
+      document.body.classList.remove('edupro-public-page')
+    }
+  }, [])
+
+  const closeMobileNav = () => setMobileNavOpen(false)
 
   const login = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -392,32 +444,125 @@ function LoginScreen({ onLogin, onRequestOtp, onConfirmReset, notify, busy, logi
     await onLogin(email.trim().toLowerCase(), password)
   }
 
-  return <main className="login-screen login-landing login-simple">
-    <section className="login-simple-copy">
-      <div className="brand login-public-brand"><div className="brand-mark"><GraduationCap size={21} /></div><div><strong>{PUBLIC_BRAND}</strong><span>Modern Institution Operations Platform</span></div></div>
-      <span className="login-kicker"><Sparkles size={14} /> One workspace for everyday institution operations</span>
-      <h1>Institution management, kept simple.</h1>
-      <p>For schools, colleges, institutes and tuition centres. Students, teachers, attendance, fees, academics, calendars and reports—secured with role-based access and built for desktop, tablet and mobile.</p>
-      <div className="login-simple-points">
-        <span><Users size={16} /><b>Students & staff</b></span>
-        <span><CalendarCheck size={16} /><b>Attendance & calendar</b></span>
-        <span><WalletCards size={16} /><b>Fees & receipts</b></span>
-        <span><BookOpen size={16} /><b>Academics & reports</b></span>
+  return <main className="login-screen public-site">
+    <header className="public-nav">
+      <div className="public-nav-inner">
+        <a className="public-logo" href="#home" aria-label="EduPro home">
+          <span className="brand-mark"><GraduationCap size={21} /></span>
+          <span><strong>{PUBLIC_BRAND}</strong><small>Modern Institution Operations Platform</small></span>
+        </a>
+        <nav className={`public-nav-links${mobileNavOpen ? ' open' : ''}`} aria-label="Homepage navigation">
+          <a href="#features" onClick={closeMobileNav}>Features</a>
+          <a href="#institutions" onClick={closeMobileNav}>For Institutions</a>
+          <a href="#pricing" onClick={closeMobileNav}>Pricing</a>
+          <a href="#why-edupro" onClick={closeMobileNav}>Resources</a>
+          <a href="#contact" onClick={closeMobileNav}>Contact</a>
+        </nav>
+        <div className="public-nav-actions">
+          <button className="public-nav-menu" type="button" onClick={() => setMobileNavOpen((open) => !open)} aria-label="Toggle homepage menu" aria-expanded={mobileNavOpen}><Menu size={18} /><span>Menu</span></button>
+          <button className="public-nav-theme" type="button" onClick={toggleTheme} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}<span>{theme === 'dark' ? 'Light' : 'Dark'} mode</span></button>
+          <a className="public-signin-link" href="#signin" onClick={closeMobileNav}>Sign in</a>
+        </div>
       </div>
-      <div className="home-release-note"><b>Less chasing. More teaching.</b><p>Start with My Day, open records instantly, track attendance completion and keep fee follow-ups organized.</p></div>
-      <p className="login-simple-foot"><ShieldCheck size={15} /> Institution workspaces stay separated and protected by role permissions.</p>
+    </header>
+
+    <section className="public-hero" id="home">
+      <div className="public-hero-copy">
+        <span className="public-kicker"><Sparkles size={15} /> One workspace for everyday institution operations</span>
+        <h1>Smarter institution management for <em>modern campuses.</em></h1>
+        <p>EduPro helps schools, colleges, institutes and tuition centres manage students, teachers, attendance, fees, academics, communication and reports — all in one simple workspace.</p>
+        <div className="public-hero-actions">
+          <a className="public-button primary" href="#contact">Book Free Demo <span>→</span></a>
+          <a className="public-button secondary" href="#features">Explore Features</a>
+        </div>
+        <div className="public-feature-strip" aria-label="EduPro feature highlights">
+          <span><Users size={18} /><b>Students & staff</b><small>Manage with ease</small></span>
+          <span><CalendarCheck size={18} /><b>Attendance</b><small>Track in real time</small></span>
+          <span><WalletCards size={18} /><b>Fees & receipts</b><small>Simple and secure</small></span>
+          <span><BookOpen size={18} /><b>Academics</b><small>Classes, exams, results</small></span>
+          <span><Bell size={18} /><b>Notices</b><small>Keep everyone informed</small></span>
+          <span><BarChart3 size={18} /><b>Reports & analytics</b><small>Insights for decisions</small></span>
+        </div>
+      </div>
+
+      <div className="public-product-stage" aria-label="EduPro dashboard preview illustration">
+        <div className="public-campus-art" aria-hidden="true">
+          <div className="campus-sun"></div><div className="campus-tree tree-one"></div><div className="campus-tree tree-two"></div><div className="campus-building"><span></span><i></i><b></b></div>
+        </div>
+        <div className="public-dashboard-mock">
+          <aside><div className="mock-logo"><GraduationCap size={16} /> EduPro</div><b>Dashboard</b><span>Students</span><span>Teachers</span><span>Attendance</span><span>Fees</span><span>Academics</span><span>Notices</span><span>Reports</span></aside>
+          <div className="mock-main"><small>Good morning,</small><h3>Here&apos;s what&apos;s happening today.</h3><div className="mock-metrics"><span><small>Students</small><b>1,248</b><em>+12%</em></span><span><small>Teachers</small><b>86</b><em>+4%</em></span><span><small>Fees Collected</small><b>₹12.4L</b><em>+18%</em></span><span><small>Attendance</small><b>92%</b><em>+2%</em></span></div><div className="mock-lower"><div><b>Attendance overview</b><div className="mock-bars"><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div><b>Recent notices</b><p>Holiday notice</p><p>Exam schedule</p><p>Fee reminder</p></div></div></div>
+        </div>
+        <span className="public-floating-card float-students"><Users size={17} /><span><b>1,248</b><small>Students</small></span></span>
+        <span className="public-floating-card float-attendance"><CalendarCheck size={17} /><span><b>92%</b><small>Attendance</small></span></span>
+        <span className="public-floating-card float-fees"><WalletCards size={17} /><span><b>₹12.4L</b><small>Fees collected</small></span></span>
+        <span className="public-doodle doodle-one">Education runs<br/>better together ↘</span>
+        <span className="public-doodle doodle-two">Simple tools.<br/>Stronger institutions.</span>
+      </div>
+
+      <div className="public-trust-row">
+        <span><Users size={21} /><b>100+</b><small>institutions can grow with EduPro</small></span>
+        <span><ShieldCheck size={21} /><b>All-in-one</b><small>operations platform</small></span>
+        <span><Users size={21} /><b>Role-based access</b><small>for every team member</small></span>
+        <span><Activity size={21} /><b>Desktop + tablet + mobile</b><small>built for everyday work</small></span>
+      </div>
     </section>
 
-    <section className="login-panel-wrap login-simple-panel">
-      <section className="login-card">
+    <section className="public-section public-features" id="features">
+      <div className="public-section-heading"><span>EVERYDAY OPERATIONS</span><h2>Everything your institution needs, in one place.</h2><p>Give administrators and teachers one clear workspace instead of switching between registers, spreadsheets, paper files and disconnected tools.</p></div>
+      <div className="public-feature-grid">
+        <article><div><Users size={22} /></div><h3>Students & staff</h3><p>Keep student, teacher and institution records organized and accessible.</p></article>
+        <article><div><CalendarCheck size={22} /></div><h3>Attendance</h3><p>Mark daily attendance quickly and see completion across groups.</p></article>
+        <article><div><WalletCards size={22} /></div><h3>Fees & receipts</h3><p>Track collections, pending dues, follow-ups and payment history.</p></article>
+        <article><div><BookOpen size={22} /></div><h3>Academics & exams</h3><p>Manage subjects, exams, marks and learning records from one place.</p></article>
+        <article><div><Bell size={22} /></div><h3>Notices & communication</h3><p>Keep teams informed with clear notices and institution updates.</p></article>
+        <article><div><BarChart3 size={22} /></div><h3>Reports & audit</h3><p>Turn everyday records into useful operational insights and history.</p></article>
+      </div>
+    </section>
+
+    <section className="public-section public-institutions" id="institutions">
+      <div className="public-section-heading"><span>MADE FOR EDUCATION TEAMS</span><h2>One platform. Different institution sizes.</h2><p>Start with the workflows you need today and keep the experience simple as your institution grows.</p></div>
+      <div className="institution-cards">
+        <article><GraduationCap size={26} /><h3>Schools</h3><p>Bring student records, attendance, fees, academics and notices into one connected workspace.</p><b>Primary · Secondary · Higher secondary</b></article>
+        <article><BookOpen size={26} /><h3>Colleges & institutes</h3><p>Keep academic and administrative teams aligned around consistent records and reporting.</p><b>Structured operations · Better visibility</b></article>
+        <article><Users size={26} /><h3>Coaching & tuition centres</h3><p>Manage batches, students, attendance and fee follow-ups without unnecessary complexity.</p><b>Fast setup · Easy everyday use</b></article>
+      </div>
+    </section>
+
+    <section className="public-section public-why" id="why-edupro">
+      <div className="public-why-copy"><span>WHY EDUPRO</span><h2>Less administration. More education.</h2><p>EduPro is designed to make routine institution work easier to see, easier to complete and easier to follow up — while keeping access separated by role.</p><div className="why-checks"><span><ShieldCheck size={18} /><b>Role-based workspace access</b></span><span><Activity size={18} /><b>Clear operational dashboards</b></span><span><CalendarCheck size={18} /><b>Action-focused daily workflows</b></span><span><BarChart3 size={18} /><b>Reports from connected records</b></span></div></div>
+      <div className="public-why-visual"><div className="why-card"><small>TODAY</small><b>What needs attention?</b><span>Attendance pending <em>3 groups</em></span><span>Fee follow-ups <em>5 due</em></span><span>Marks entry <em>6 students</em></span><span>Notices <em>2 new</em></span></div><div className="why-orbit"><Sparkles size={24} /><b>Simpler operations.</b><span>Brighter futures.</span></div></div>
+    </section>
+
+    <section className="public-section public-pricing" id="pricing">
+      <div className="public-section-heading"><span>SIMPLE PLANS</span><h2>Pricing for every institution size.</h2><p>Choose a plan based on your student strength. Every plan includes a <b>14-day free trial</b>.</p></div>
+      <div className="pricing-grid">
+        <article className="pricing-card starter"><div className="pricing-tag">STARTER · UP TO 100 STUDENTS</div><div className="price-was">₹799/month</div><div className="price-now"><strong>₹599</strong><span>/month</span></div><div className="price-save">Save ₹200/month</div><div className="billing-options"><span><b>₹3,299</b> half-yearly</span><span><b>₹5,999</b> yearly</span></div><small>Great for smaller institutions starting their digital journey.</small></article>
+        <article className="pricing-card growth"><div className="pricing-popular">BEST VALUE</div><div className="pricing-tag">GROWTH · UP TO 200 STUDENTS</div><div className="price-was">₹1,199/month</div><div className="price-now"><strong>₹899</strong><span>/month</span></div><div className="price-save">Save ₹300/month</div><div className="billing-options"><span><b>₹4,999</b> half-yearly</span><span><b>₹8,999</b> yearly</span></div><small>For growing institutions that need more capacity without more complexity.</small></article>
+        <article className="pricing-card pro"><div className="pricing-tag">PRO · UP TO 400 STUDENTS</div><div className="price-was">₹1,799/month</div><div className="price-now"><strong>₹1,399</strong><span>/month</span></div><div className="price-save">Save ₹400/month</div><div className="billing-options"><span><b>₹7,799</b> half-yearly</span><span><b>₹13,999</b> yearly</span></div><small>Built for larger institutions that need a broader operational workspace.</small></article>
+      </div>
+      <div className="trial-banner"><div><Sparkles size={26} /><span><b>14-Day Free Trial</b><small>Explore EduPro with your team before choosing a plan.</small></span></div><a className="public-button primary" href="#contact">Book a free demo →</a></div>
+    </section>
+
+    <section className="public-section public-signin-section" id="signin">
+      <div className="signin-intro"><span>EXISTING EDUPRO USER?</span><h2>Your workspace is one sign-in away.</h2><p>Use the account created for your Administrator, Institution Admin or Teacher role. Your existing application, permissions and workflows remain exactly the same after login.</p><div className="signin-points"><span><ShieldCheck size={18} /> Secure workspace access</span><span><Users size={18} /> Role-aware experience</span><span><Activity size={18} /> Connected live records</span></div></div>
+      <section className="login-card public-login-card">
         <div className="login-mini-brand"><div className="brand-mark"><GraduationCap size={18} /></div><div><b>{PUBLIC_BRAND}</b><span>Secure workspace access</span></div></div>
-        <p className="eyebrow">WELCOME BACK</p><h2>Sign in to your workspace.</h2><p className="sub">Use the account created for your Administrator, Institution Admin or Teacher role.</p>
+        <p className="eyebrow">WELCOME BACK</p><h2>Sign in to your workspace.</h2><p className="sub">Use your EduPro account credentials to continue.</p>
         <form className="login-form" onSubmit={login}><label>Email<input value={email} onChange={(event) => setEmail(event.target.value)} type="email" autoComplete="username" inputMode="email" placeholder="you@institution.com" required /></label><label>Password<input value={password} onChange={(event) => setPassword(event.target.value)} type="password" autoComplete="current-password" placeholder="Enter your password" required /></label><button className="button primary wide" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form>
         <button className="text-button" type="button" onClick={() => setResetOpen(true)}>Forgot password?</button>
-        <p className="login-support-note">Need help accessing your institution? Contact the <b>EduPro Team</b> at <a href={`tel:${DEFAULT_SUPPORT_PHONE.replace(/\s/g, '')}`}>{DEFAULT_SUPPORT_PHONE}</a>.</p>
+        <p className="login-support-note">Need help signing in? WhatsApp the <b>EduPro Team</b> at <a href="https://wa.me/917653010627" target="_blank" rel="noreferrer">7653010627</a>.</p>
         <p className="login-legal">By signing in, you acknowledge {PUBLIC_BRAND}&apos;s <button type="button" onClick={() => setPrivacyOpen(true)}>Privacy Policy & Service Terms</button>.</p>
       </section>
     </section>
+
+    <section className="public-contact" id="contact">
+      <div><span>READY TO SEE EDUPRO?</span><h2>Book a free product demo.</h2><p>Tell us about your institution and we&apos;ll show you how EduPro can fit your everyday operations.</p></div>
+      <div className="contact-actions"><a className="public-button primary" href="https://wa.me/917653010627?text=Hi%20EduPro%2C%20I%20would%20like%20to%20book%20a%20free%20product%20demo." target="_blank" rel="noreferrer">WhatsApp 7653010627 →</a><a className="public-button secondary" href="mailto:app.edupro@gmail.com">app.edupro@gmail.com</a></div>
+    </section>
+
+    <footer className="public-footer"><div className="public-logo footer-logo"><span className="brand-mark"><GraduationCap size={18} /></span><span><strong>{PUBLIC_BRAND}</strong><small>Modern Institution Operations Platform</small></span></div><p>Students · Staff · Attendance · Fees · Academics · Notices · Reports</p><div><button type="button" onClick={() => setPrivacyOpen(true)}>Privacy & Terms</button><a href="#signin">Sign in</a></div></footer>
+
     {resetOpen && <ResetPasswordModal close={() => setResetOpen(false)} requestOtp={onRequestOtp} reset={async (resetEmail, otp, nextPassword) => { const ok = await onConfirmReset(resetEmail, otp, nextPassword); if (ok) setResetOpen(false); return ok }} />}
     {privacyOpen && <PrivacyPolicyModal close={() => setPrivacyOpen(false)} />}
     {loginDialog && <LoginMessageModal title={loginDialog.title} message={loginDialog.message} close={clearLoginDialog} />}
